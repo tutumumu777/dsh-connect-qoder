@@ -2,6 +2,29 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 1.28.2-fork.1（2026-12-01）
+
+> 基于 **bokutake/dsh-connect-qoder 1.28.2** 重建本 fork：上游的记账闭合、设备身份 / CLI 请求指纹、
+> 节点发现三块能力直接继承，本 fork 在其上保留自己的三处修复。
+
+### 继承自上游 1.28.x
+
+- **business 记账闭合。** 每轮按「一条用户输入一条记录」归并 `business.id`，轮末 `POST /algo/api/v2/service/business/finish`。此前从不闭合，服务端只能等 TTL 释放租约，计费控制台因此一条逐模型消费行都没有。
+- **设备身份与请求指纹对齐官方 CLI。** `cosy-clienttype` 10→5、`cosy-business-product` ide→cli、`user-agent` 改 `Bun/1.4.4`；设备身份六件套取本机真实值，`cosy-version` 与 bearer 载荷同源。
+- **节点发现与 inference 节点轮换。** `/api/v3/service/region/endpoints` 失败静默退回默认网关，并对失败做冷却退避。
+- **目录三处缺陷（1.28.2）。** 刷新后补发 `llm/adapters-updated`；目录分桶只读 `chat` 会丢活动模型；发现失败带退避。
+- 每个请求下发 `parameters.max_tokens`。
+
+### 本 fork 保留
+
+- 105 / `TOKEN_EXPIRE` 会话过期自愈（聊天 / 积分 / 活动）。
+- 剥掉 system 里的 DSH 身份开场白，绕开 10605 内容拒绝。
+- 客户端上下文档位 200K / 400K / 1M，默认 1M。
+
+### 已知
+
+- `tests/cosy.spec.ts` 的 RSA 往返用例在本机 Node 22.16 上失败（`RSA_PKCS1_PADDING is no longer supported`），改动前即如此，与本版本无关。
+
 ## 1.28.2 (2026-11-25)
 
 > **一处修复 + 文档。** 修 issue #3 的三处目录缺陷（刷新后不通知客户端、只读 `chat` 桶、节点发现失败无退避）；README 裁剪并拆出排障文档，并把 issue #2 的排查结论收进新的排障文档。

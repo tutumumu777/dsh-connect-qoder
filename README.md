@@ -8,6 +8,11 @@
 
 <p align="center"><b>把 Qoder（通义灵码国内版 / 国际版）的模型接入 DeepSeek Harness，并提供账号池、每日签到、积分读数与模型管理。</b></p>
 
+> **本仓库是 fork。** 上游 `bokutake/dsh-connect-qoder`（1.28.2，再上溯 `dingminhua/dsh-connect-qoder`）。
+> 相对上游额外保留三处本机修复：剥掉 system 里的 DSH 身份开场白（绕开 10605 内容拒绝）、
+> `105` / `TOKEN_EXPIRE` 会话过期自愈、上下文档位 200K / 400K / 1M 默认 1M。
+> 其他电脑的安装步骤见 [docs/FORK-SETUP.md](docs/FORK-SETUP.md)。
+
 <p align="center">
   <a href="README.en.md">English</a> ·
   <a href="#安装">安装</a> ·
