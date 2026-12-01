@@ -1,13 +1,14 @@
 {
-  "name": "@bokutake/dsh-connect-qoder",
+  "name": "@dmh2002/dsh-connect-qoder",
   "displayName": "DSH Connect Qoder",
-  "description": "把 Qoder（通义灵码国内版 / 国际版）接入 DeepSeek Harness：PAT 多账号池、每日签到、积分读数与模型管理。（dingminhua/dsh-connect-qoder 的独立维护分叉）",
-  "version": "1.28.2",
-  "author": "bokutake <i@html.moe>",
+  "description": "把 Qoder（通义灵码国内版 / 国际版）接入 DeepSeek Harness：PAT 多账号池、积分读数与模型管理。（bokutake/dsh-connect-qoder 的分叉，再上溯 dingminhua/dsh-connect-qoder）",
+  "version": "1.28.2-fork.1",
+  "author": "tutumumu777",
   "contributors": [
-    "dingminhua (upstream author, https://github.com/dingminhua/dsh-connect-qoder)"
+    "dingminhua (upstream author, https://github.com/dingminhua/dsh-connect-qoder)",
+    "bokutake (maintained fork, https://github.com/bokutake/dsh-connect-qoder)"
   ],
-  "copyright": "Copyright (c) 2026 LaoDing (upstream); modifications Copyright (c) 2026 bokutake",
+  "copyright": "Copyright (c) 2026 LaoDing (upstream); modifications Copyright (c) 2026 bokutake; this fork Copyright (c) 2026 tutumumu777",
   "license": "MIT",
   "keywords": [
     "dsh-plugin",
@@ -50,6 +51,7 @@
     "docs/assets",
     "docs/PAT.md",
     "docs/PRIVACY.md",
+    "docs/FORK-SETUP.md",
     "docs/DESIGN.md",
     "docs/PROMO_BADGE.md",
     "docs/TROUBLESHOOTING.md",
