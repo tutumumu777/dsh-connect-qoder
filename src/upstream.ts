@@ -780,6 +780,65 @@ const DEFAULT_HEADERS: Record<string, string> = {
   'cosy-business-type': 'agent',
 }
 
+/** chatStream 的选项（chatStream / chatStreamOnce 共用）。 */
+export interface ChatStreamOptions {
+  tools?: unknown[]
+  isReasoning?: boolean
+  /**
+   * 思考强度档位名（`low` / `medium` / `xhigh` …），来自插件设置里为该
+   * 模型保存的值。
+   *
+   * 实测自 Qoder 官方客户端（app.asar.unpacked 的 SDK）：档位**不走**
+   * `model_config`，而是请求体顶层的 `reasoningEffort` 加
+   * `parameters.reasoning_effort`——官方客户端两者同时写
+   * （`{..., reasoningEffort:"none", parameters:{...A.parameters,
+   *   reasoning_effort:"none"}}`），只写一个有可能被网关忽略。
+   * 缺席时不下发任何档位字段，由上游用模型自己的默认档。
+   */
+  reasoningEffort?: string
+  isVl?: boolean
+  /**
+   * 该模型的输出上限（token），来自上游 `/model/list` 的 `max_output_tokens`。
+   *
+   * **必须下发。** 官方客户端的每个请求都带 `parameters.max_tokens`
+   * （`lYa(A)` 里无条件写），而此前这里从不发 —— 等于让上游自己随便挑一个
+   * 默认值，用户设置的输出预算完全不生效。
+   *
+   * 缺席时退回 {@link DEFAULT_MAX_OUTPUT_TOKENS}（与客户端 `defaultTokens`
+   * 同值），不是「不发这个字段」。
+   */
+  maxOutputTokens?: number
+  signal?: AbortSignal
+  onDelta: (delta: QoderChatDelta) => void
+  userType?: string
+  /**
+   * 会话标识（issue #42）—— Qoder 网关的 prompt cache 按请求体 `session_id`
+   * 分桶，所以每会话必须稳定。DSH 每轮把 `session.id` 盖在 LLM 请求上，
+   * shim 从 `session_id` 头读出后传到这里。缺席（老宿主 / 直连调用）时退回
+   * 随机值，保持旧调用方行为不变。
+   */
+  sessionId?: string
+}
+
+/**
+ * 这个错误是不是「会话被上游提前回收」——可以换一次 jobToken 再试。
+ *
+ * 三种形态都来自现场（2026-11-23，global/dfmodel）：
+ * - 业务码 `105`（官方码表：登录态或 Access Token 已过期）；
+ * - 字符串码 `TOKEN_EXPIRE`（`{"code":"TOKEN_EXPIRE","message":"token is not
+ *   active"}`，不在数值码表里，旧实现会回落成 401 → auth）；
+ * - 401 + 文案 `token is not active`（信封没给可识别 code 时的兜底）。
+ *
+ * **不能**把它扩成「所有 auth 都重试」：真正坏掉的 PAT 会因此多换一次令牌、
+ * 多打一发请求，最后还是同一个错。
+ */
+export function isStaleSessionError(error: unknown): error is QoderUpstreamError {
+  if (!(error instanceof QoderUpstreamError)) return false
+  const code = String(error.code ?? '')
+  if (code === '105' || code === 'TOKEN_EXPIRE') return true
+  return error.status === 401 && /TOKEN_EXPIRE|token is not active/i.test(error.message)
+}
+
 /**
  * Qoder 上游客户端。每个区域一个实例；会话按需惰性交换与续期。
  */
@@ -1405,6 +1464,37 @@ export class QoderUpstreamClient {
   }
 
   /**
+   * 会话被上游提前回收时，换一次 `jobToken` 再重试一次（**只重试一次**）。
+   *
+   * 三条出站面共用（聊天 / 积分查询 / 活动查询）：它们都先 `ensureSession` 拿
+   * `jt-…`，而上游会在本地 `expireTime` 之前就把会话判过期（实测
+   * `401 {"code":"TOKEN_EXPIRE","message":"token is not active"}` 与
+   * `403 {"code":"105"}`）。判据只看 {@link isStaleSessionError} 认的三类形态，
+   * 真坏凭据（`TOKEN_INVALID` 等）**不**重试——否则只是把同一个错误多打一发。
+   */
+  private async withStaleSessionRetry<T>(
+    credential: string,
+    label: string,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    const staleHolder = this.holders.get(credential)
+    try {
+      return await run()
+    } catch (error) {
+      if (!isStaleSessionError(error)) throw error
+      // 冷启动时可能还没有 holder（ensureSession 在真正发请求时才交换），此时
+      // staleHolder 是 undefined、current 是新换来的坏会话 —— 必须刷新。只有
+      // 「别的并发请求已经把 holder 换掉了」才跳过，避免同一波并发重复换票。
+      const current = this.holders.get(credential)
+      if (staleHolder === undefined || current === staleHolder) {
+        this.log(`${label}命中会话过期（${String(error.code ?? error.status)}），重新交换 jobToken 后重试一次`)
+        await this.exchangeJobToken(credential)
+      }
+      return await run()
+    }
+  }
+
+  /**
    * 聊天 SSE 流。onDelta 逐行回调；返回 null 表示正常结束。
    * 令牌：`credential` 只在会话续期时使用。
    */
@@ -1412,44 +1502,20 @@ export class QoderUpstreamClient {
     credential: string,
     modelKey: string,
     messages: Array<Record<string, unknown>>,
-    options: {
-      tools?: unknown[]
-      isReasoning?: boolean
-      /**
-       * 思考强度档位名（`low` / `medium` / `xhigh` …），来自插件设置里为该
-       * 模型保存的值。
-       *
-       * 实测自 Qoder 官方客户端（app.asar.unpacked 的 SDK）：档位**不走**
-       * `model_config`，而是请求体顶层的 `reasoningEffort` 加
-       * `parameters.reasoning_effort`——官方客户端两者同时写
-       * （`{..., reasoningEffort:"none", parameters:{...A.parameters,
-       *   reasoning_effort:"none"}}`），只写一个有可能被网关忽略。
-       * 缺席时不下发任何档位字段，由上游用模型自己的默认档。
-       */
-      reasoningEffort?: string
-      isVl?: boolean
-      /**
-       * 该模型的输出上限（token），来自上游 `/model/list` 的 `max_output_tokens`。
-       *
-       * **必须下发。** 官方客户端的每个请求都带 `parameters.max_tokens`
-       * （`lYa(A)` 里无条件写），而此前这里从不发 —— 等于让上游自己随便挑一个
-       * 默认值，用户设置的输出预算完全不生效。
-       *
-       * 缺席时退回 {@link DEFAULT_MAX_OUTPUT_TOKENS}（与客户端 `defaultTokens`
-       * 同值），不是「不发这个字段」。
-       */
-      maxOutputTokens?: number
-      signal?: AbortSignal
-      onDelta: (delta: QoderChatDelta) => void
-      userType?: string
-      /**
-       * 会话标识（issue #42）—— Qoder 网关的 prompt cache 按请求体 `session_id`
-       * 分桶，所以每会话必须稳定。DSH 每轮把 `session.id` 盖在 LLM 请求上，
-       * shim 从 `session_id` 头读出后传到这里。缺席（老宿主 / 直连调用）时退回
-       * 随机值，保持旧调用方行为不变。
-       */
-      sessionId?: string
-    },
+    options: ChatStreamOptions,
+  ): Promise<void> {
+    return await this.withStaleSessionRetry(
+      credential,
+      '聊天',
+      () => this.chatStreamOnce(credential, modelKey, messages, options),
+    )
+  }
+
+  private async chatStreamOnce(
+    credential: string,
+    modelKey: string,
+    messages: Array<Record<string, unknown>>,
+    options: ChatStreamOptions,
   ): Promise<void> {
     const holder = await this.ensureSession(credential)
     const template = deepClone(createChatBodyTemplate())
@@ -1658,6 +1724,10 @@ export class QoderUpstreamClient {
    * 这解释了「令牌明明是好的、聊天也正常，积分却永远拿不到」——以前用错凭据。
    */
   async fetchUsage(credential: string, signal?: AbortSignal): Promise<QoderUsage | undefined> {
+    return await this.withStaleSessionRetry(credential, '积分查询', () => this.fetchUsageOnce(credential, signal))
+  }
+
+  private async fetchUsageOnce(credential: string, signal?: AbortSignal): Promise<QoderUsage | undefined> {
     const url = `${this.region.openapi}/sash/api/v2/me/usage`
     try {
       const holder = await this.ensureSession(credential)
@@ -1903,6 +1973,10 @@ export class QoderUpstreamClient {
    * 当期下发），缺字段就少渲染一点，绝不替上游编标题或链接。
    */
   async fetchCampaignFeed(credential: string, signal?: AbortSignal): Promise<QoderCampaignFeed> {
+    return await this.withStaleSessionRetry(credential, '活动查询', () => this.fetchCampaignFeedOnce(credential, signal))
+  }
+
+  private async fetchCampaignFeedOnce(credential: string, signal?: AbortSignal): Promise<QoderCampaignFeed> {
     const holder = await this.ensureSession(credential)
     const url = `${this.region.openapi}${this.region.campaignsPath}${CAMPAIGNS_QUERY}`
     const data = await this.sashRequest('GET', holder, url, undefined, signal)

@@ -67,8 +67,11 @@ describe('client bundle module id', () => {
     // 相近，改一个漏一个的代价却差很多，所以在这里钉死。
     const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
     const names = [...patch.matchAll(/^\s*name:\s*['"]?([^\s'"]+)['"]?\s*$/gm)].map(m => m[1])
+    // 只钉「等于当前 package.json 的 name」这一条。曾经的具体错法是改名后
+    // 这里留着旧 scope（`@dmh2002`）指向一个不存在的包，但那是某个发布名的
+    // 历史，不能写成「永远禁止某个字符串」——本 fork 用的正是那个名字。
     expect(names).toContain(PACKAGE.name)
-    expect(names).not.toContain('@dmh2002/dsh-connect-qoder')
+    expect(names.filter(n => n === PACKAGE.name)).toHaveLength(1)
   })
 
   it('is what the client bundle banner actually declares', () => {
