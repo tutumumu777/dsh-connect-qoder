@@ -2,6 +2,29 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 1.28.2-fork.3（2026-12-14）
+
+> **继承上游 1.28.3 的识图修复**（`bokutake/dsh-connect-qoder@a434f8b`，作者 soulzhou）。
+> 本轮不含其他改动。
+
+### 继承自上游 1.28.3
+
+- **开启识图后积分读数消失（上游 a434f8b）。**
+  **症状**：勾上识图（Vision Router）后，输入框旁的积分读数整个消失；关掉又回来。
+  **根因**：识图开启时宿主把会话的 provider 切到 `<provider>-vision` 孪生路由
+  （`qoder` → `qoder-vision`，`qoder-global` → `qoder-global-vision`）。积分读数按 provider
+  归属查区域表，`selectedProviderOf()` 原样返回孪生名，表里没有 → `undefined` → 整个 gate 不渲染。
+  **修法**：在 `selectedProviderOf()` 里把 `-vision` 回剥到源路由，**只剥一层**、不递归
+  （避免把本身以 `-vision` 结尾的源路由剥成 `-vision-vision`）；`next` 优先于 `lastUsed`、
+  空值/非字符串判无选择这两条语义不变。
+  **测试**：`tests/credit-position.spec.tsx` 的归属用例补两条孪生路由断言（上游做了变异验证：
+  去掉回剥即变红）。
+
+### 移植方式
+
+- `git cherry-pick -x a434f8b`：**代码与测试无冲突**，只有本文件冲突（两边都在顶部加节），
+  已按本 fork 的版本号重新编排。
+
 ## 1.28.2-fork.2（2026-12-14）
 
 > **DSH 0.3.0-rc.1 兼容。** 宿主今天换线，本插件被兼容门禁判 `incompatible-version` 并**静默停用**
@@ -48,7 +71,7 @@
 - `tests/shim.spec.ts` 两条 `fetch failed` 只在全量并发时偶发，单跑 66/66 全绿。
 - 客户端 dev 依赖仍是 React 18；18 个 `.spec.tsx` 用的 `react-dom/test-utils` 的 `act` 在 React 19
   已移除，整树迁移留作下一轮。
-- 上游 1.28.3 的「开启识图后积分读数消失」未合并。
+- 上游 1.28.3 的「开启识图后积分读数消失」未合并（下一版 `1.28.2-fork.3` 已移植）。
 
 ## 1.28.2-fork.1（2026-12-01）
 
@@ -72,7 +95,6 @@
 ### 已知
 
 - `tests/cosy.spec.ts` 的 RSA 往返用例在本机 Node 22.16 上失败（`RSA_PKCS1_PADDING is no longer supported`），改动前即如此，与本版本无关。
-
 ## 1.28.2 (2026-11-25)
 
 > **一处修复 + 文档。** 修 issue #3 的三处目录缺陷（刷新后不通知客户端、只读 `chat` 桶、节点发现失败无退避）；README 裁剪并拆出排障文档，并把 issue #2 的排查结论收进新的排障文档。
