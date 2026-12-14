@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { defineConfig } from 'vitest/config'
 
 /**
@@ -43,13 +44,41 @@ const PACKAGE = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
 ) as { name: string, version: string }
 
+/**
+ * 宿主 slot 核心的**真实实现**，路径在配置期解析。
+ *
+ * 0.3.0-rc.1 把 `@deepseek-ai/dsh-client-ui-slots` 改成了 immediately 动态包：
+ * 包根（`lib/index.js`）只剩一个空 `apply`，`lib/client.js` 是浏览器产物
+ * （`window.__ModuleLoader__.load(...)` 的壳，Node 里没有任何导出）。能在 Node
+ * 里实例化的只有包内源码 `src/client/index.ts` —— 也就是打成 `lib/client.js` 之前
+ * 的那份纯 TS 核心（包内 `src/index.js` 只是那个空 Host 入口的源码）。
+ *
+ * 为什么需要 alias 而不是直接在用例里 import 那个子路径：`./src/*` 这层 export
+ * map 的目标带 `.ts` 后缀，Vite 的解析器按 Node 的规则判它「不存在」，于是
+ * `Failed to resolve import`。别名把同一个文件按路径交给 Vite，别名之后再
+ * `server.deps.inline` 保证它被当成源码转换而不是 externals。
+ */
+const SLOTS_CORE_SPECIFIER = '@deepseek-ai/dsh-client-ui-slots/src/client/index.ts'
+const slotsCorePath = join(
+  dirname(createRequire(import.meta.url).resolve('@deepseek-ai/dsh-client-ui-slots/package.json')),
+  'src',
+  'client',
+  'index.ts',
+)
+
 export default defineConfig({
+  resolve: {
+    alias: { [SLOTS_CORE_SPECIFIER]: slotsCorePath },
+  },
   define: {
     __DSH_QODER_VERSION__: JSON.stringify(PACKAGE.version),
     __DSH_QODER_PACKAGE_NAME__: JSON.stringify(PACKAGE.name),
   },
   test: {
     setupFiles: ['./tests/setup-per-file-home.ts'],
+    // 宿主源码在 node_modules 里，默认会被 externals 交给 Node 原生 import ——
+    // 那里没有 `.ts` 加载器，所以必须 inline 进 Vite 的转换管线。
+    server: { deps: { inline: [slotsCorePath] } },
     // `.tsx` entries are component tests that mount the real QoderCard under
     // jsdom (see tests/card-render.spec.tsx). They opt into the DOM via a
     // `@vitest-environment jsdom` docblock so every other file stays on the

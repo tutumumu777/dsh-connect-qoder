@@ -2,6 +2,54 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 1.28.2-fork.2（2026-12-14）
+
+> **DSH 0.3.0-rc.1 兼容。** 宿主今天换线，本插件被兼容门禁判 `incompatible-version` 并**静默停用**
+> —— 列表里还看得见，但设置页、积分读数、模型徽标一起消失，宿主只往 stderr 打一行警告。
+> 上游 `bokutake/dsh-connect-qoder` 最新 `v1.28.3` 的 `engines` 里仍只有 `node`、13 条 peer 与
+> 1.28.2 逐字相同，**没有修这条**，所以在本 fork 修。逐项证据见
+> [`docs/DSH-0.3.0-RC1-FOLLOWUP.md`](docs/DSH-0.3.0-RC1-FOLLOWUP.md)。
+
+### 修复
+
+- **宿主范围开第五支 `>=0.3.0-rc.1 <0.4.0-0`，并补 `engines.dsh`。** 门禁
+  （`dsh-app-boot` 的 `unmetRequirements`）在没有 `engines.dsh` 时逐条比对 `dsh-*` peer，而 13 条上界
+  全是 `<0.3.0-0`；`includePrerelease: true` 只让预发布参与比较，抬不过那条上界。现在
+  `engines.dsh` 与 peer 用**同一条**范围，`tests/dsh-line.spec.ts` 同时钉住两处。
+- **删掉 `@deepseek-ai/dsh-client-ui-settings-plugins` 的两处引用。** 该包在 0.3.0 里整包消失
+  （asar 与 npm 都没有 `0.3.0-rc.1`），插件页改由 `dsh-client-ui-plugin-manager` 承担。运行时本来
+  就没用到它：一处是 `import type {}`，一处是 `dsh.client.inject` 里指向虚空的边。配置入口仍是
+  `settings.section`，id / order 不变。
+- **`dsh-client-ui-slots` 的类型落点改到 `/client`。** 0.3.0 把 `SlotMap` 增强移到了
+  `@deepseek-ai/dsh-client-ui-slots/client`，插件的 `declare module` 跟着换入口。
+- **适配 `ResolvedPiAiProviderProfile` 的字段变更。** `requestImageMaxBytes` 改名 `maxImageBytes`
+  （旧键不再被读，而对象是 spread 拼的，TypeScript 不会报多余属性）；新增**必填**
+  `requestImageBudgetCount`，取 **15** 而不是宿主默认的 20 —— 15 是按本插件自己的两个数算出来的
+  （20 MiB base64 = 15,728,640 原始字节 = 15 × 单图 1 MiB 上限），照抄 20 会把单图份额压到原来的 75%。
+- **React peer 放宽到 `^18.2.0 || ^19.0.0`。** 0.3.0 的客户端从模块表拿 React 19。
+
+### 测试与工具链
+
+- **`SlotCore` 改从宿主源码取。** 0.3.0 里 `dsh-client-ui-slots` 的包根退化成空 Host 入口、
+  `/client` 是浏览器产物（`window.__ModuleLoader__.load` 壳），Node 能实例化的只剩
+  `src/client/index.ts`。`vitest.config.ts` 加 alias + `server.deps.inline` 让 Vite 能转换它；
+  `@deepseek-ai/dsh-client-store` 进 devDependencies（仅 typecheck 需要）。
+- 开发树升到 `0.3.0-rc.1`（`cordis@4.2.0`、`schemastery@3.20.0`、`pi-ai@1.10.0`），
+  `pnpm-workspace.yaml` 的 overrides 同步；`dsh-line.spec.ts` 补 0.3.0 线的放行/拦截断言与
+  `engines.dsh` 一致性断言。
+- 实测：两个 `tsc` 工程 0 错误；`vitest` 1615 通过 / 17 跳过；`tsdown` 构建通过；真机热启用后
+  bundle `error: null`、Host 行获 Config schema、客户端 `settings.section` 与
+  `conversation.input.model.label` 均注册在岗。
+
+### 已知
+
+- `tests/device-risk.spec.ts` 的「国际版直连回退」一例在本机失败（期望 2 次请求、实到 4 次）。
+  用改动前的代码复跑同样失败，与本轮无关。
+- `tests/shim.spec.ts` 两条 `fetch failed` 只在全量并发时偶发，单跑 66/66 全绿。
+- 客户端 dev 依赖仍是 React 18；18 个 `.spec.tsx` 用的 `react-dom/test-utils` 的 `act` 在 React 19
+  已移除，整树迁移留作下一轮。
+- 上游 1.28.3 的「开启识图后积分读数消失」未合并。
+
 ## 1.28.2-fork.1（2026-12-01）
 
 > 基于 **bokutake/dsh-connect-qoder 1.28.2** 重建本 fork：上游的记账闭合、设备身份 / CLI 请求指纹、

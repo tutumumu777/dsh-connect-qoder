@@ -19,11 +19,16 @@
  *   - 无 key 的一条打到 `keyed` 宿主：抛 `keyed slot … requires options.key`，
  *     标签直接消失。
  *
- * 两条都用**真的** `SlotCore`（`@deepseek-ai/dsh-client-ui-slots`）声明出来跑，
- * 所以约束是宿主的，不是这份用例编的。
+ * 两条都用**真的** `SlotCore` 声明出来跑，所以约束是宿主的，不是这份用例编的。
+ *
+ * 0.3.0-rc.1 起这个类只能从**包内源码**取：`@deepseek-ai/dsh-client-ui-slots` 的
+ * 包根在 Node 里退化成空的 Host 入口（`lib/index.js` 只 export 一个空 `apply`），
+ * 而 `lib/client.js` 是浏览器产物 —— 它只是 `window.__ModuleLoader__.load(...)`
+ * 的一层壳，Node 里 import 不到任何导出。换成 `.../src/client/index.ts` 仍然是
+ * 宿主那份实现（同一份纯 TS 核心，`lib/client.js` 就是它打的包），只是走源码入口。
  */
 import { describe, expect, it } from 'vitest'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/src/client/index.ts'
 import {
   declaredSlotKind,
   type ModelLabelSeatKind,

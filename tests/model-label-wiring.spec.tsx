@@ -25,7 +25,9 @@
  * escaping the microtask, and the published view reflects the deferred outcome.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+// 0.3.0-rc.1 的包根在 Node 里是空的 Host 入口；`/client` 是浏览器产物。
+// 源码入口才是能在 Node 里实例化的那份真实现（详见 model-label-seat.spec.tsx）。
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/src/client/index.ts'
 import type { Context } from '@deepseek-ai/cordis'
 
 const SLOT = 'conversation.input.model.label'

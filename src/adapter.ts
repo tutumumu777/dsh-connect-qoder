@@ -76,11 +76,29 @@ const NO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
  * 50 is the Azure OpenAI limit the host aligned to; `10` is the host's default
  * offload step (rewrites the request prefix once per ten new images rather than
  * once per image). Raise the bound only against a measured gateway limit.
+ *
+ * Host 0.3.0-rc.1 changed this set in two ways, both silent if missed:
+ *
+ * - `requestImageMaxBytes` became **`maxImageBytes`** (optional, same meaning:
+ *   raw encoded bytes, "before the request budget is shared"). The old name is
+ *   no longer read, so keeping it would leave the route on the host's 1 MiB
+ *   fallback instead of our cap — and because the object is built with a
+ *   spread, TypeScript does not flag the stale key.
+ * - `requestImageBudgetCount` was **added as required**: the divisor that turns
+ *   the aggregate base64 budget into one image's equal share
+ *   (`floor(maxRequestImageBytes / count / 4) * 3` raw bytes). 15 is derived from
+ *   our own two numbers, not copied: 20 MiB of base64 carries exactly
+ *   20,971,520 / 4 * 3 = 15,728,640 raw bytes, which is 15 × our 1 MiB cap. The
+ *   host default (20) would allocate 786,432 raw per image and therefore
+ *   quietly shrink every image to 75% of the old cap. The integer division
+ *   leaves the share one byte short of 1,048,576, so `min(share, cap)` binds at
+ *   1,048,575 — the same behaviour as before, not a new limit.
  */
 const REQUEST_IMAGE_BUDGETS = {
   maxRequestImageBytes: 20_971_520,
   requestImagePixelBudget: 4_194_304,
-  requestImageMaxBytes: 1_048_576,
+  maxImageBytes: 1_048_576,
+  requestImageBudgetCount: 15,
   maxRequestImages: 50,
   imageOffloadCountQuantum: 10,
 } as const
