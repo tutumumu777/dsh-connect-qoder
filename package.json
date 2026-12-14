@@ -2,7 +2,7 @@
   "name": "@dmh2002/dsh-connect-qoder",
   "displayName": "DSH Connect Qoder",
   "description": "把 Qoder（通义灵码国内版 / 国际版）接入 DeepSeek Harness：PAT 多账号池、积分读数与模型管理。（bokutake/dsh-connect-qoder 的分叉，再上溯 dingminhua/dsh-connect-qoder）",
-  "version": "1.28.2-fork.2",
+  "version": "1.28.2-fork.3",
   "author": "tutumumu777",
   "contributors": [
     "dingminhua (upstream author, https://github.com/dingminhua/dsh-connect-qoder)",
