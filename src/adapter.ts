@@ -77,27 +77,61 @@ const NO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
  * offload step (rewrites the request prefix once per ten new images rather than
  * once per image). Raise the bound only against a measured gateway limit.
  *
- * Host 0.3.0-rc.1 changed this set in two ways, both silent if missed:
+ * `requestImageBudgetCount` replaced `requestImageMaxBytes` in host 0.3.0: the
+ * per-image hard cap is no longer a field of its own, it is
+ * `maxRequestImageBytes / requestImageBudgetCount`, floored to a base64 triple.
+ * The host computes it as
  *
- * - `requestImageMaxBytes` became **`maxImageBytes`** (optional, same meaning:
- *   raw encoded bytes, "before the request budget is shared"). The old name is
- *   no longer read, so keeping it would leave the route on the host's 1 MiB
- *   fallback instead of our cap — and because the object is built with a
- *   spread, TypeScript does not flag the stale key.
- * - `requestImageBudgetCount` was **added as required**: the divisor that turns
- *   the aggregate base64 budget into one image's equal share
- *   (`floor(maxRequestImageBytes / count / 4) * 3` raw bytes). 15 is derived from
- *   our own two numbers, not copied: 20 MiB of base64 carries exactly
- *   20,971,520 / 4 * 3 = 15,728,640 raw bytes, which is 15 × our 1 MiB cap. The
- *   host default (20) would allocate 786,432 raw per image and therefore
- *   quietly shrink every image to 75% of the old cap. The integer division
- *   leaves the share one byte short of 1,048,576, so `min(share, cap)` binds at
- *   1,048,575 — the same behaviour as before, not a new limit.
+ * ```js
+ * Math.floor(maxRequestImageBytes / requestImageBudgetCount / 4) * 3
+ * ```
+ *
+ * (`dsh-llm-pi-ai`, image-policy) and then takes the minimum with
+ * `maxImageBytes ?? catalogBytes ?? 1_048_576`. The `/4*3` is the base64
+ * expansion factor, so dividing the aggregate budget by 20 does **not** yield
+ * the 1_048_576 this route has always sent: it yields 786_432, a 25% loss.
+ * 15 is the divisor that reproduces 1 MiB — `floor(20_971_520 / 15 / 4) * 3`
+ * = 1_048_575, one byte under and indistinguishable after base64 flooring.
+ * The divisor is therefore part of the same budget decision, not a tunable
+ * knob: raising it silently shrinks every image.
+ *
+ * ## Why BOTH fields are set
+ *
+ * The host reads exactly one of them, and which one depends on its version:
+ *
+ * - **0.3.x** reads `requestImageBudgetCount` and derives the cap (above).
+ * - **0.2.1-rc.1 / 0.2.2-rc.x** read `requestImageMaxBytes` and know nothing
+ *   about the new field (`requestImageBudgetCount` appears zero times in their
+ *   `dsh-llm-pi-ai`). Those are the hosts this plugin's peer range still admits.
+ *
+ * Dropping the old field is not a graceful degradation on 0.2.x — it is a hard
+ * failure. This route assembles the resolved profile by hand instead of going
+ * through the host's `resolveProfiles`, so no default fills the gap:
+ *
+ * ```text
+ * profile.requestImageMaxBytes === undefined
+ *   → requestImageTarget gets maxBytes: undefined
+ *   → dsh-attachment-local validateTarget
+ *   → checkedInteger(undefined, "Image request maxBytes") throws
+ *   → AttachmentError (INVALID_ATTACHMENT_REF)
+ * ```
+ *
+ * The user-visible symptom is every image-bearing request failing on 0.2.x,
+ * which is worse than the cap regression this field was originally changed to
+ * fix. The two fields are independent — neither host reads the other's — so
+ * carrying both costs nothing at runtime.
  */
 const REQUEST_IMAGE_BUDGETS = {
   maxRequestImageBytes: 20_971_520,
   requestImagePixelBudget: 4_194_304,
-  maxImageBytes: 1_048_576,
+  // Read by 0.2.1-rc.1 / 0.2.2-rc.x, which have no `requestImageBudgetCount`.
+  // Must stay 1 MiB: it is the cap this route has always sent, and 0.2.x applies
+  // it directly with no arithmetic of its own.
+  requestImageMaxBytes: 1_048_576,
+  // Read by 0.3.x. 15 is the value that reproduces the 1 MiB per-image cap
+  // (`floor(20_971_520 / 15 / 4) * 3` = 1_048_575); the host default of 20
+  // would silently shrink it to 768 KiB. Do not bump this without re-deriving the
+  // cap: the aggregate budget stays fixed, so a larger divisor means smaller images.
   requestImageBudgetCount: 15,
   maxRequestImages: 50,
   imageOffloadCountQuantum: 10,

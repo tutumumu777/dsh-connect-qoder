@@ -75,6 +75,78 @@ describe('模型 compat：必须关掉 developer 角色', () => {
     expect(model.compat?.supportsDeveloperRole).toBe(false)
   })
 
+  /**
+   * 每图字节上限：**用宿主的真实算式**验证它仍然是 1 MiB。
+   *
+   * 为什么要有这条（issue: 0.3.0 评审 P2）：0.3.0 删掉了 `requestImageMaxBytes`，
+   * 改成 `floor(maxRequestImageBytes / requestImageBudgetCount / 4) * 3` —— 那个
+   * `/4*3` 是 base64 折算。于是把除数留在宿主默认的 20 并不会「保持 1 MiB」，
+   * 而是把上限压到 768 KiB（缩水 25%），且**没有任何测试会发现**：图片照常发，
+   * 只是悄悄变小。这条用例把算式抄进测试，让上限变成一个被断言的值。
+   */
+  it('每图上限仍是 1 MiB（按宿主 0.3.0 的 base64 折算算式验证）', () => {
+    const adapter = createQoderAdapter({
+      shim: { baseUrl: 'http://127.0.0.1:1', secret: 's', token: () => 's' },
+      catalog: new QoderCatalog([{ ...MODEL, supportsImages: true }]),
+      piAiGeneration: 'modern',
+    } as never)
+    const profile = (adapter.adapter as unknown as {
+      config: { profiles: () => Map<string, { maxRequestImageBytes?: number, requestImageBudgetCount?: number }> },
+    }).config.profiles()
+    const only = [...profile.values()][0]!
+    const budget = only.maxRequestImageBytes
+    const count = only.requestImageBudgetCount
+    expect(typeof budget, 'maxRequestImageBytes must be declared').toBe('number')
+    expect(typeof count, 'requestImageBudgetCount must be declared on 0.3.0').toBe('number')
+
+    // 抄自 dsh-llm-pi-ai 的 image-policy（0.3.0-rc.1）：
+    //   const allocatedBytes = Math.floor(maxRequestImageBytes / requestImageBudgetCount / 4) * 3;
+    //   const maxImageBytes = Math.min(allocatedBytes, profile.maxImageBytes ?? catalogBytes ?? 1048576);
+    const allocated = Math.floor(budget! / count! / 4) * 3
+    const perImage = Math.min(allocated, 1_048_576)
+
+    // 允许 1 字节误差：floor 到 base64 三元组后 20_971_520/15/4*3 = 1_048_575。
+    expect(perImage, `per-image cap regressed to ${perImage} bytes (${Math.round(perImage / 1024)} KiB)`).toBeGreaterThanOrEqual(1_048_576 - 1)
+    expect(perImage).toBeLessThanOrEqual(1_048_576)
+  })
+
+  /**
+   * 0.2.x 宿主的读法：它只认 `requestImageMaxBytes`，且**不认识**新字段。
+   *
+   * 为什么要有这条（0.3.0 评审，2026-12-16 追加）：上面那条用例只覆盖 0.3.0 的
+   * 算式，于是「把 `requestImageMaxBytes` 删掉」可以全绿通过 —— 但 0.2.1-rc.1 与
+   * 0.2.2-rc.x 的 `dsh-llm-pi-ai` 读的正是这个字段（`requestImageBudgetCount` 在
+   * 那两版里出现 0 次）。本插件手工拼 resolved profile、不走宿主 `resolveProfiles`，
+   * 没有默认值兜底，所以字段缺失不是「上限缩水」而是**硬报错**：
+   *
+   *   requestImageMaxBytes === undefined
+   *     → requestImageTarget 得到 maxBytes: undefined
+   *     → dsh-attachment-local validateTarget
+   *     → checkedInteger(undefined, "Image request maxBytes") 抛出
+   *     → AttachmentError (INVALID_ATTACHMENT_REF)
+   *
+   * 结果是 0.2.x 上每一条带图请求都失败。这条用例把「旧字段仍然存在且仍是 1 MiB」
+   * 钉住，让以后任何一次清理都不能顺手把它删掉。
+   */
+  it('0.2.x 仍能读到 requestImageMaxBytes（缺了会让带图请求硬报错）', () => {
+    const adapter = createQoderAdapter({
+      shim: { baseUrl: 'http://127.0.0.1:1', secret: 's', token: () => 's' },
+      catalog: new QoderCatalog([{ ...MODEL, supportsImages: true }]),
+      piAiGeneration: 'modern',
+    } as never)
+    const profile = (adapter.adapter as unknown as {
+      config: { profiles: () => Map<string, { requestImageMaxBytes?: number }> },
+    }).config.profiles()
+    const only = [...profile.values()][0]!
+
+    // 0.2.x 直接把它当 maxBytes 用，不做任何换算，所以必须是精确的 1 MiB。
+    expect(
+      only.requestImageMaxBytes,
+      'requestImageMaxBytes must stay declared: 0.2.1-rc.1 / 0.2.2-rc.x read only this field, '
+      + 'and its absence makes dsh-attachment-local throw INVALID_ATTACHMENT_REF on every image request',
+    ).toBe(1_048_576)
+  })
+
   it('打开 session-affinity 头，让 DSH 的每会话稳定 sessionId 到达 shim（issue #42）', () => {
     // Qoder 网关的 prompt cache 按请求体 `session_id` 分桶。pi-ai 只有在
     // compat.sendSessionAffinityHeaders 为真时才把 options.sessionId 写成
