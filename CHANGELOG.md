@@ -2,6 +2,30 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 1.28.2-fork.4（2026-12-23）
+
+> **继承上游 1.29.0 的 0.2.x 图片预算修复**（`bokutake/dsh-connect-qoder@1eef64c`，作者 kevindawn11-hash）。
+> 本轮不含其他改动，fork 的宿主与 pi-ai 兼容范围保持不变。
+
+### 继承自上游 1.29.0
+
+- **补回 `requestImageMaxBytes: 1_048_576`（上游 1eef64c）。**
+  **症状**：在 0.2.x 宿主上发送带图请求直接报错 `INVALID_ATTACHMENT_REF`，不是图片变小。
+  **根因**：`1b7d8c5` 适配 DSH 0.3.0 时把 `requestImageMaxBytes` 换成了 `maxImageBytes`；
+  0.3.x 读的是 `maxImageBytes` / `requestImageBudgetCount`，但 0.2.1-rc.1 / 0.2.2-rc.x 只认
+  `requestImageMaxBytes`，且本插件手工拼装 profile、不走宿主 `resolveProfiles`，缺了该字段没有默认值兜底。
+  **修法**：同时声明两个字段 —— `requestImageMaxBytes: 1_048_576` 供 0.2.x 直接使用，
+  `requestImageBudgetCount: 15` 供 0.3.x 按 `floor(maxRequestImageBytes / count / 4) * 3` 算出约 1 MiB 上限
+  （`maxImageBytes` 不再声明，0.3.x 缺省回落到内置 1 MiB）。两个宿主各自只读自己版本的那个字段，并存无副作用。
+  **测试**：取上游 `tests/adapter.spec.ts` 新增的两条用例 —— 0.2.x 字段精确等于 1 MiB，以及按 0.3.0 算式验证单图上限。
+- **未采用上游同提交里对 `dsh-*` 宿主范围与 `pi-ai` 下界的收窄。** 本 fork 仍声明
+  `0.1.7-rc.1` 起的宿主线与 `pi-ai` 0.85 / 1.x 两条线，`package.json`、`pnpm-lock.yaml`、
+  `pnpm-workspace.yaml` 与 `tests/dsh-line.spec.ts` 在 cherry-pick 冲突中保留 fork 版本。
+
+### 移植方式
+
+- `git cherry-pick -x 1eef64c`：`src/adapter.ts`、`tests/adapter.spec.ts` 取上游版本；其余四个文件保留 fork 版本。
+
 ## 1.28.2-fork.3（2026-12-14）
 
 > **继承上游 1.28.3 的识图修复**（`bokutake/dsh-connect-qoder@a434f8b`，作者 soulzhou）。

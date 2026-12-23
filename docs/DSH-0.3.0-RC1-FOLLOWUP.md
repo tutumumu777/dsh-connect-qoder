@@ -142,6 +142,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' { interface LocaleNames
 `min(份额, 上限)` 仍钉在 ~1 MiB —— **与 0.2.2 的行为一致**。若照抄宿主默认 20，单图份额会掉到
 786,432 原始字节（1 MiB base64），等于悄悄把所有图压到原来的 75%。
 
+> **后续修订（1.28.2-fork.4 / 上游 1eef64c）**：上面「改名 `maxImageBytes`」只对 0.3.x 成立。
+> 0.2.1-rc.1 / 0.2.2-rc.x 只读 `requestImageMaxBytes`，本插件又手工拼装 profile、没有默认值兜底，
+> 删掉旧字段会让 0.2.x 上每条带图请求直接报 `INVALID_ATTACHMENT_REF`。最终 `REQUEST_IMAGE_BUDGETS`
+> **同时保留** `requestImageMaxBytes: 1_048_576`（供 0.2.x）与 `requestImageBudgetCount: 15`（供 0.3.x），
+> 不再声明 `maxImageBytes`（0.3.x 缺省回落到内置 1 MiB）。两个宿主各读各的字段，并存无副作用。
+
 ---
 
 ## 四、第四个现场：测试拿不到 `SlotCore` 了
