@@ -8,9 +8,9 @@ import { describe, expect, it } from 'vitest'
  * the part that actually matters — the fact that the upper bound BITES.
  *
  * 参考：dsh-connect-workbuddy（MIT）的同名套件。结论与理由：
- * DSH 至今全部 tag 都是预发布（`-rc.N` / `-alpha.N`），所以上界必须写成
- * `<0.4.0-0`（「0.4.0 线一个都不放」），写 `<0.4.0` 等于不挡任何东西：
- * 它只挡 GA，而 GA 从来不来，反而静默放行整条 0.4.0 预发布线。
+ * DSH 至今全部 tag 都是预发布（`-rc.N` / `-alpha.N`），所以每一段上界必须写成
+ * `<0.x.0-0`（「下一个次版本线一个都不放」），写 `<0.x.0` 等于不挡任何东西：
+ * 它只挡 GA，而 GA 从来不来，反而静默放行整条下一次版本预发布线。
  * 上界写错不会让任何构建或测试失败——用户侧表现为插件静默消失
  * （组合包被 `loadProfileDirectory` 跳过，只打到 stderr）。
  *
@@ -49,7 +49,9 @@ function manifest(): {
 const LOWER_BOUND = '>=0.1.7-rc.1'
 const BRANCH_0_2 = '>=0.2.0-rc.1'
 const UPPER_BOUND = '<0.4.0-0'
-const DECLARED_RANGE = `${LOWER_BOUND} <0.2.0-0 || ${BRANCH_0_2} ${UPPER_BOUND} || >=0.2.1-rc.1 ${UPPER_BOUND} || >=0.2.2-rc.1 ${UPPER_BOUND} || >=0.3.0-rc.1 ${UPPER_BOUND}`
+const BRANCH_0_4 = '>=0.4.0-rc.1'
+const UPPER_BOUND_0_4 = '<0.5.0-0'
+const DECLARED_RANGE = `${LOWER_BOUND} <0.2.0-0 || ${BRANCH_0_2} ${UPPER_BOUND} || >=0.2.1-rc.1 ${UPPER_BOUND} || >=0.2.2-rc.1 ${UPPER_BOUND} || >=0.3.0-rc.1 ${UPPER_BOUND} || ${BRANCH_0_4} ${UPPER_BOUND_0_4}`
 
 /**
  * Pre-releases that have actually been published for DSH packages, split by the
@@ -66,7 +68,7 @@ const DECLARED_RANGE = `${LOWER_BOUND} <0.2.0-0 || ${BRANCH_0_2} ${UPPER_BOUND} 
  *
  * 这些是**已发布**的版本，不是对未来版本号的猜测。
  *
- * ���️ **两套语义并存 —— 这是本文件最重要的背景**（1.1.2 实测更正）：
+ * ⚠️ **两套语义并存 —— 这是本文件最重要的背景**（1.1.2 实测更正）：
  *
  * 1. **npm / pnpm 安装**走 node-semver **标准**语义：预发布版本只有在其
  *    `major.minor.patch` 元组上存在「带预发布标签的比较符」时才会放行。
@@ -77,9 +79,10 @@ const DECLARED_RANGE = `${LOWER_BOUND} <0.2.0-0 || ${BRANCH_0_2} ${UPPER_BOUND} 
  *    → `unmetRequirements` → `satisfies`）用的是
  *    `semver.satisfies(v, range, { includePrerelease: true })`。在这套语义下
  *    `>=0.2.1-rc.1 <0.4.0-0` **一支就覆盖整条 0.2.x / 0.3.x 线**，`0.2.2-rc.1`、
- *    `0.2.9-rc.99`、`0.3.0-rc.1` 全部放行；`0.4.0-rc.1` 仍被 `<0.4.0-0` 拦住。
+ *    `0.2.9-rc.99`、`0.3.0-rc.1` 全部放行；第六支 `>=0.4.0-rc.1 <0.5.0-0` 覆盖整条
+ *    0.4.x 线，`0.5.0-rc.1` 仍被这个上界拦住。
  *
- * 1.1.0/1.1.1 曾以��「没有任何静态范围能覆盖任意 0.2.x 预发布」是错误结论：
+ * 1.1.0/1.1.1 曾以为「没有任何静态范围能覆盖任意 0.2.x 预发布」是错误结论：
  * 它对 npm 成立，对宿主门禁**不成立**。两套语义都钉在本文件里（见
  * `host gate` 那组用例），这样任何一边行为变化都会红，而不是靠记忆。
  *
@@ -118,6 +121,10 @@ const ADMITTED_PRERELEASES = [
   // 上一版上界 `<0.3.0-0` 把整条 0.3.0 线关在门外，宿主升级当天插件就被判
   // `incompatible-version` 静默停用 —— 这条用例即那次现场的回归。
   '0.3.0-rc.1',
+  // 0.4.0-rc.1（2026-12-29）：**换线**，必须开第六支 `<0.5.0-0`。
+  // 第五支上界 `<0.4.0-0` 把整条 0.4.0 线关在门外，宿主升级当天插件再次被拒
+  // `incompatible-version`。这条用例即第二次现场的回归。
+  '0.4.0-rc.1',
 ]
 
 /** Published, but deliberately outside the declared range. */
@@ -129,7 +136,11 @@ const EXCLUDED_PRERELEASES = [
   // 0.3.0-alpha.1 排序在 rc.1 之前：第五支的下界是 `>=0.3.0-rc.1`，于是 npm 与
   // 宿主门禁都判 false（宿主门禁只是允许预发布参与比较，不会把 alpha 抬到 rc 之上）。
   '0.3.0-alpha.1',
-  '0.4.0-rc.1', // above the declared ceiling
+  // 0.4.0 线的 alpha 排序在 rc.1 之前：第六支下界是 `>=0.4.0-rc.1`，同样判 false。
+  '0.4.0-alpha.1',
+  '0.4.0-alpha.2',
+  '0.4.0-alpha.3',
+  '0.5.0-rc.1', // above the declared ceiling
 ]
 
 /**
@@ -239,10 +250,11 @@ describe('declared DSH host line', () => {
   })
 
   it('the upper bound really blocks the next line\'s prereleases', () => {
-    expect(satisfiesRange('0.4.0-0', declaredRange())).toBe(false)
-    expect(satisfiesRange('0.4.0-rc.1', declaredRange())).toBe(false)
-    expect(satisfiesRange('0.4.0', declaredRange())).toBe(false)
-    // 0.3.0 线已开闸：当前宿主正是 0.3.0-rc.1。
+    expect(satisfiesRange('0.5.0-0', declaredRange())).toBe(false)
+    expect(satisfiesRange('0.5.0-rc.1', declaredRange())).toBe(false)
+    expect(satisfiesRange('0.5.0', declaredRange())).toBe(false)
+    // 0.4.0 线已开闸：当前宿主正是 0.4.0-rc.1。
+    expect(satisfiesRange('0.4.0-rc.1', declaredRange())).toBe(true)
     expect(satisfiesRange('0.3.0-rc.1', declaredRange())).toBe(true)
     // 0.2.x 线仍放行。
     expect(satisfiesRange('0.2.0', declaredRange())).toBe(true)
@@ -277,7 +289,7 @@ describe('declared DSH host line', () => {
   })
 
   it('does not silently admit the line above the declared ceiling', () => {
-    expect(satisfiesRange('0.4.0-rc.1', declaredRange())).toBe(false)
+    expect(satisfiesRange('0.5.0-rc.1', declaredRange())).toBe(false)
     expect(satisfiesRange('1.0.0-rc.1', declaredRange())).toBe(false)
   })
 
@@ -292,7 +304,7 @@ describe('declared DSH host line', () => {
     expect(satisfiesRange('0.2.9', declaredRange())).toBe(true)
   })
 
-  it('host gate: the package.json range covers every 0.2.x / 0.3.x rc (includePrerelease)', () => {
+  it('host gate: the package.json range covers every 0.2.x / 0.3.x / 0.4.x rc (includePrerelease)', () => {
     // 1.1.2 更正：宿主门禁不是标准语义。`dsh-app-boot` 的 `unmetRequirements`
     // 调 `semver.satisfies(v, range, { includePrerelease: true })`，在这个语义下
     // `>=0.2.1-rc.1 <0.4.0-0` 一支就覆盖整条 0.2.x 与 0.3.x 线。这正是 0.2.1-rc.2
@@ -300,16 +312,16 @@ describe('declared DSH host line', () => {
     const hostAdmits = (v: string): boolean =>
       semver.satisfies(v, declaredRange(), { includePrerelease: true })
 
-    for (const version of ['0.2.1-rc.1', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5', '0.2.1', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.4', '0.2.2-rc.5', '0.2.9-rc.99', '0.3.0-alpha.1', '0.3.0-rc.1', '0.3.0', '0.3.9']) {
+    for (const version of ['0.2.1-rc.1', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5', '0.2.1', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.4', '0.2.2-rc.5', '0.2.9-rc.99', '0.3.0-alpha.1', '0.3.0-rc.1', '0.3.0', '0.3.9', '0.4.0-rc.1', '0.4.0', '0.4.9']) {
       expect(hostAdmits(version), `host gate must admit ${version}`).toBe(true)
     }
   })
 
-  it('host gate: the ceiling still bites on 0.4.x and above', () => {
+  it('host gate: the ceiling still bites on 0.5.x and above', () => {
     const hostAdmits = (v: string): boolean =>
       semver.satisfies(v, declaredRange(), { includePrerelease: true })
     // includePrerelease 放宽的是「预发布标签」，不是「主次版本」。
-    expect(hostAdmits('0.4.0-rc.1')).toBe(false)
+    expect(hostAdmits('0.5.0-rc.1')).toBe(false)
     expect(hostAdmits('1.0.0-rc.1')).toBe(false)
   })
 

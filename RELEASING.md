@@ -99,15 +99,15 @@ grep -F "dsh-codex-connect" README.md README.en.md   # 唯一的 Apache-2.0 参�
 ```bash
 # 所有 dsh-* peer 必须是同一条范围，且上界带 -0（DSH 至今只发预发布）
 # ⚠️ 1.5.1 起多了 >=0.2.1-rc.1 一支、1.17.6 起多了 >=0.2.2-rc.1 一支、
-# 1.28.2-fork.2 起又多了 >=0.3.0-rc.1 一支：
+# 1.28.2-fork.2 起又多了 >=0.3.0-rc.1 一支、1.28.2-fork.5 起多了 >=0.4.0-rc.1 一支：
 # 每次开新宿主线，下面这条断言都必须跟着改，否则它恒为 0、恒假失败
-grep -c '">=0.1.7-rc.1 <0.2.0-0 || >=0.2.0-rc.1 <0.4.0-0 || >=0.2.1-rc.1 <0.4.0-0 || >=0.2.2-rc.1 <0.4.0-0 || >=0.3.0-rc.1 <0.4.0-0"' package.json
+grep -c '">=0.1.7-rc.1 <0.2.0-0 || >=0.2.0-rc.1 <0.4.0-0 || >=0.2.1-rc.1 <0.4.0-0 || >=0.2.2-rc.1 <0.4.0-0 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0"' package.json
 
 # engines.dsh 必须与 peer 逐字相同（门禁只看它）
 node -e "const p=require('./package.json');const s=new Set(Object.entries(p.peerDependencies).filter(([n])=>n.startsWith('@deepseek-ai/dsh')).map(([,r])=>r));console.log(p.engines.dsh===p.peerDependencies['@deepseek-ai/dsh-llm']&&s.size===1?'OK':'DRIFT')"
 
-# 宿主线是否已经前进？有 0.3.x 的 tag 就说明该复核上界了
-git -C ../deepseek-harness tag -l 'dsh-v0.4.*'
+# 宿主线是否已经前进？有 0.5.x 的 tag 就说明该复核上界了
+git -C ../deepseek-harness tag -l 'dsh-v0.5.*'
 ```
 
 核对清单：
@@ -115,8 +115,8 @@ git -C ../deepseek-harness tag -l 'dsh-v0.4.*'
 - [ ] `package.json` 里全部 `dsh-*` peer 范围完全一致（`tests/dsh-line.spec.ts` 会强制这一点）
 - [ ] **下界之后的每一条宿主线都要有自己的预发布分支**：node-semver 只有当范围里*某个*比较符与该版本的 `major.minor.patch` 元组完全一致、且自身带预发布标签时，才放行预发布版本。只写 `>=0.1.7-rc.1 <0.3.0-0` 会静默排除整条 `0.2.0-rc.*`——而那正是 `@deepseek-ai/dsh` 当前的 `latest`，用户侧报 `ERESOLVE`。宿主开新线时**同时补一条分支**（`tests/dsh-line.spec.ts` 会挡）
 - [ ] `engines.dsh` 存在且与 `dsh-*` peer 逐字相同（宿主门禁看到 `engines.dsh` 就只看它；两处漂移等于把「装得上 / 加载时被拒」重新拆开 —— 1.28.2-fork.1 就是这样在 0.3.0-rc.1 上被静默停用的）
-- [ ] 上界仍是 `<0.4.0-0`；若 DSH 已进入 0.4.x 线，先在真机或 tag 上复核再决定是否放宽，**不要只改数字**
-- [ ] 上界带 `-0` 后缀（写成 `<0.4.0` 等于不挡：DSH 至今全部 tag 都是预发布，围栏会静默失效）
+- [ ] 上界仍是 `<0.5.0-0`；若 DSH 已进入 0.5.x 线，先在真机或 tag 上复核再决定是否放宽，**不要只改数字**
+- [ ] 上界带 `-0` 后缀（写成 `<0.5.0` 等于不挡：DSH 至今全部 tag 都是预发布，围栏会静默失效）
 - [ ] 两条 README 的「受支持的宿主范围」表与 `package.json` 三者一致
 - [ ] 若本次放宽了上界，已在 `CHANGELOG.md` 说明**依据**（哪些包、如何复核），而不是只写「支持新版本」
 

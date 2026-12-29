@@ -2,6 +2,41 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 1.28.2-fork.5（2026-12-29）
+
+> **DSH 0.4.0-rc.1 兼容。** 宿主换线后，本插件因 `engines.dsh` 上界 `<0.4.0-0` 被兼容门禁判
+> `incompatible-version` 并静默跳过（与 0.3.0 那次同形）。上游 `bokutake/dsh-connect-qoder` 最新
+> `v1.30.0` 的宿主范围仍只到 0.3 线，不含本轮兼容修复，所以在本 fork 修。逐项证据见
+> [`docs/DSH-0.4.0-RC1-FOLLOWUP.md`](docs/DSH-0.4.0-RC1-FOLLOWUP.md)。
+
+### 修复
+
+- **宿主范围开第六支 `>=0.4.0-rc.1 <0.5.0-0`。** `engines.dsh` 与全部 `dsh-*` peer / dev 范围
+  保持同一条字符串；旧分支原样保留（0.2.x / 0.3.x 仍声明支持）。
+  `tests/dsh-line.spec.ts` 补 0.4 线放行、0.4 alpha 排除、0.5 上界拦截与宿主门禁覆盖断言。
+- **开发树与 overrides 换线到 `0.4.0-rc.1`。** `dsh-*` 全量升 `0.4.0-rc.1`，cordis
+  `4.2.0 → 4.3.0`、schemastery `3.20.0 → 3.21.0`、pi-ai `1.10.0 → 1.11.0`；`pnpm-lock.yaml` 同步。
+- **本轮不改运行时代码。** 对照 0.3.0-rc.1 到 0.4.0-alpha.3 的升级指南逐项核查：LLM 类型映射入口
+  变更只影响做模块增强的插件（本插件没有）；agent / timer / event options / workspace / jobs 等
+  变更均未涉及；`ResolvedPiAiProviderProfile` 与图片策略在 0.4.0-rc.1 中字段未变，`tsc` 对着 0.4
+  声明零错误。
+
+### 测试与验证
+
+- `pnpm run typecheck` 0 错误；`vitest` 1619 通过 / 17 跳过 / 1 失败（`tests/device-risk.spec.ts`
+  本机既有的国际版直连回退 4≠2，与上一轮相同）；`tsdown` 构建通过。
+- 真机：`plugin_manager list_bundles` 的 `incompatible-version` 消失（version `1.28.2-fork.5`）。
+  因为启动时该组合行已被跳过，**关 → 开 bundle 之后才真正挂载**：`list_plugins` 的
+  `include:dsh-connect-qoder` `fiberPhase: active`，Host `Config.listConfigs` 有 schema，客户端
+  `settings.section` 席位 `active: true`，心跳文件 `pluginVersion: 1.28.2-fork.5`；
+  `dsh-connect-qoder doctor --json` 显示 pi-ai `1.11.0` / `modern`。
+- 未对真实 Qoder 上游发起推理请求（需要账号凭据，且本轮未改运行时代码）。
+
+### 已知
+
+- 与上一轮相同的本机 `device-risk` 失败（见 [`docs/DSH-0.3.0-RC1-FOLLOWUP.md`](docs/DSH-0.3.0-RC1-FOLLOWUP.md) §六）。
+- 上游 `v1.30.0` 的「可选 Qoder 系统身份中和」功能未合并（与本轮兼容问题无关）。
+
 ## 1.28.2-fork.4（2026-12-23）
 
 > **继承上游 1.29.0 的 0.2.x 图片预算修复**（`bokutake/dsh-connect-qoder@1eef64c`，作者 kevindawn11-hash）。

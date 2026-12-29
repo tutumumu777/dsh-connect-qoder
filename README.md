@@ -322,19 +322,20 @@ pnpm exec dsh-connect-qoder doctor --json        # 机器可读输出
 
 | 宿主 | peer 范围 |
 | --- | --- |
-| DSH（`@deepseek-ai/*`） | `>=0.1.7-rc.1 <0.2.0-0 \|\| >=0.2.0-rc.1 <0.4.0-0 \|\| >=0.2.1-rc.1 <0.4.0-0 \|\| >=0.2.2-rc.1 <0.4.0-0 \|\| >=0.3.0-rc.1 <0.4.0-0` |
+| DSH（`@deepseek-ai/*`） | `>=0.1.7-rc.1 <0.2.0-0 \|\| >=0.2.0-rc.1 <0.4.0-0 \|\| >=0.2.1-rc.1 <0.4.0-0 \|\| >=0.2.2-rc.1 <0.4.0-0 \|\| >=0.3.0-rc.1 <0.4.0-0 \|\| >=0.4.0-rc.1 <0.5.0-0` |
 | `@earendil-works/pi-ai` | `>=0.85.0 <0.88.0 \|\| >=1.0.0 <2.0.0` |
 | Node.js | `^22.19.0 \|\| >=24.0.0` |
 
-> 范围由 `tests/dsh-line.spec.ts` 强制。DSH 至今只发预发布，而 node-semver 只对「范围里存在同元组比较符」的预发布版本放行 —— 所以每开一条新线都要补一支分支，上界必须带 `-0`（`<0.4.0` 挡不住任何东西）。`engines.dsh` 与 peer 用**同一条**字符串：宿主门禁一旦看到 `engines.dsh` 就只看它，npm / pnpm 则只看 peer。
+> 范围由 `tests/dsh-line.spec.ts` 强制。DSH 至今只发预发布，而 node-semver 只对「范围里存在同元组比较符」的预发布版本放行 —— 所以每开一条新线都要补一支分支，上界必须带 `-0`（`<0.5.0` 挡不住任何东西）。`engines.dsh` 与 peer 用**同一条**字符串：宿主门禁一旦看到 `engines.dsh` 就只看它，npm / pnpm 则只看 peer。
 >
-> 两套语义并存：npm / pnpm 走标准语义，新补丁号的 rc（下一个待补 `0.2.3-rc.1`）**仍需手工加分支**，`UNGATED_PRERELEASES` 就是那份待办表；宿主的插件兼容门禁用 `includePrerelease: true`，一支 `>=0.2.2-rc.1 <0.4.0-0` 就覆盖整条 `0.2.x` / `0.3.x` 线。pi-ai 单列一行是因为它换过主版本，详见 [`docs/DSH-0.2.1-RC1-FOLLOWUP.md`](docs/DSH-0.2.1-RC1-FOLLOWUP.md)。
+> 两套语义并存：npm / pnpm 走标准语义，新补丁号的 rc（下一个待补 `0.2.3-rc.1`）**仍需手工加分支**，`UNGATED_PRERELEASES` 就是那份待办表；宿主的插件兼容门禁用 `includePrerelease: true`，一支 `>=0.2.2-rc.1 <0.4.0-0` 就覆盖整条 `0.2.x` / `0.3.x` 线，第六支 `>=0.4.0-rc.1 <0.5.0-0` 覆盖整条 `0.4.x` 线。pi-ai 单列一行是因为它换过主版本，详见 [`docs/DSH-0.2.1-RC1-FOLLOWUP.md`](docs/DSH-0.2.1-RC1-FOLLOWUP.md)。
 
-**当前基线：宿主 `0.3.0-rc.1`（2026-12-14 实测）**，pi-ai `1.10.0`、cordis `4.2.0`、schemastery `3.20.0`。0.3.0 是**换线**而非补丁：必须新开一支上界、补 `engines.dsh`，并适配被删掉的 `dsh-client-ui-settings-plugins` 与 `ResolvedPiAiProviderProfile` 的字段变更。
+**当前基线：宿主 `0.4.0-rc.1`（2026-12-29 实测）**，pi-ai `1.11.0`、cordis `4.3.0`、schemastery `3.21.0`。0.4.0 是**换线**：必须新开第六支 `>=0.4.0-rc.1 <0.5.0-0`；本轮没有改动运行时代码，升级指南中受影响的面向（LLM 类型映射入口、timer、event options、workspace 等）本插件均未使用。
 
 历史逐轮逐包核查归档在 `docs/`：
 
-- [`docs/DSH-0.3.0-RC1-FOLLOWUP.md`](docs/DSH-0.3.0-RC1-FOLLOWUP.md) —— 当前基线（0.3.0-rc.1，需适配）
+- [`docs/DSH-0.4.0-RC1-FOLLOWUP.md`](docs/DSH-0.4.0-RC1-FOLLOWUP.md) —— 当前基线（0.4.0-rc.1，仅清单与依赖换线）
+- [`docs/DSH-0.3.0-RC1-FOLLOWUP.md`](docs/DSH-0.3.0-RC1-FOLLOWUP.md) —— 0.3.0-rc.1（需改运行时代码）
 - [`docs/DSH-0.2.2-RC5-FOLLOWUP.md`](docs/DSH-0.2.2-RC5-FOLLOWUP.md)
 - [`docs/DSH-0.2.2-RC3-FOLLOWUP.md`](docs/DSH-0.2.2-RC3-FOLLOWUP.md)
 - [`docs/DSH-0.2.2-RC2-FOLLOWUP.md`](docs/DSH-0.2.2-RC2-FOLLOWUP.md)
