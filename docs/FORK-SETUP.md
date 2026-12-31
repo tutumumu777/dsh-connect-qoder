@@ -2,7 +2,8 @@
 
 适用对象：DSH 桌面端 + Qoder 插件 `@dmh2002/dsh-connect-qoder`。
 
-本 fork 基于 **bokutake/dsh-connect-qoder 1.28.2**（再上溯 dingminhua/dsh-connect-qoder），
+本仓库独立维护，源自 **bokutake/dsh-connect-qoder 1.28.2**（再上溯 dingminhua/dsh-connect-qoder）；
+自 `2.0.0` 起使用独立版本号，不再跟随上游编号。
 在它的 business 记账闭合、设备身份/CLI 请求指纹、节点发现三块能力之上，保留三处本机修复：
 
 - 发往 Qoder 的 **system 消息开头**如果是 `You are an AI agent powered by DeepSeek Harness.`，
@@ -11,7 +12,7 @@
 - 会话过期自愈：`105` / `TOKEN_EXPIRE` 时重换 jobToken 重试一次，**聊天 / 积分 / 活动三条出站面都覆盖**。
 - 上下文档位对齐 Qoder 客户端：从上游 `context_config` 逐模型读取 200K / 400K / 1M，默认取 1M。
 
-当前版本：`1.28.2-fork.5`（适配 DSH `0.4.0-rc.1`，同时保留 0.2.x / 0.3.x 宿主线声明）。
+当前版本：`2.0.0`（独立版本线；适配 DSH `0.4.0-rc.1`，同时保留 0.2.x / 0.3.x 宿主线声明）。
 
 两种装法任选其一：
 
@@ -51,7 +52,7 @@ p = 'package.json'
 d = json.load(open(p))
 d['dependencies']['@dmh2002/dsh-connect-qoder'] = (
     'https://github.com/tutumumu777/dsh-connect-qoder/releases/download/'
-    'v1.28.2-fork.5/dmh2002-dsh-connect-qoder-1.28.2-fork.5.tgz'
+    'v2.0.0/dmh2002-dsh-connect-qoder-2.0.0.tgz'
 )
 json.dump(d, open(p, 'w'), indent=2, ensure_ascii=False)
 open(p, 'a').write('\n')
@@ -76,7 +77,7 @@ notepad package.json
 改成：
 
 ```json
-"@dmh2002/dsh-connect-qoder": "https://github.com/tutumumu777/dsh-connect-qoder/releases/download/v1.28.2-fork.5/dmh2002-dsh-connect-qoder-1.28.2-fork.5.tgz"
+"@dmh2002/dsh-connect-qoder": "https://github.com/tutumumu777/dsh-connect-qoder/releases/download/v2.0.0/dmh2002-dsh-connect-qoder-2.0.0.tgz"
 ```
 
 不要动 `dsh.profile.bundles` 里的条目——它按包名加载，URL 依赖同样生效。
@@ -112,7 +113,7 @@ grep '"version"' \
   ~/.dsh/profiles/desktop/node_modules/@dmh2002/dsh-connect-qoder/package.json | head -1
 ```
 
-期望：文件存在；grep 输出 `2`；版本是 `1.28.2-fork.5`。
+期望：文件存在；grep 输出 `2`；版本是 `2.0.0`。
 
 Windows 用 `dir` / `Select-String` 做同样的检查。
 
@@ -183,10 +184,10 @@ pnpm install
 ## 常见问题
 
 - **插件市场提示更新 / 显示 1.27.1**：不要从市场更新，会把 fork 覆盖回官方版。
-  fork 的版本号是 `1.28.2-fork.5`，看到这个版本说明装对了。
+  本仓库的版本号是 `2.0.0`，看到这个版本说明装对了。
 - **Release 下载超时**：GitHub Release 资产走 `objects.githubusercontent.com`，
   网络差时可能失败。可以先在浏览器/下载工具里把 tgz 下到本地，依赖改成
-  `file:/绝对路径/dmh2002-dsh-connect-qoder-1.28.2-fork.5.tgz`，再 `pnpm install`。
+  `file:/绝对路径/dmh2002-dsh-connect-qoder-2.0.0.tgz`，再 `pnpm install`。
 - **构建报 `Failed to import module "unrun"`**：pnpm 不自动装 tsdown 的可选 peer，
   在 fork 目录执行 `pnpm add -D unrun` 再 build。仓库已把它写进 devDependencies。
 - **`pnpm test` 有一条 `RSA_PKCS1_PADDING is no longer supported`**：
@@ -200,6 +201,8 @@ pnpm install
 
 ## 变更记录
 
+- `2.0.0`：切到独立版本号；修复 Linux UMID 路径、客户端版本刷新接线、官方节点发现接口，并改用 exchange 令牌；
+  同步 README / 安装文档中的仓库与包名说明。
 - `1.28.2-fork.2` → `1.28.2-fork.5`：适配 DSH `0.3.0-rc.1` 与 `0.4.0-rc.1` 宿主线；
   继承上游 1.28.3（开启识图后积分读数消失）与 1.29.0（0.2.x 图片预算字段）的修复。
   详见 `CHANGELOG.md` 及 `docs/DSH-0.3.0-RC1-FOLLOWUP.md`、`docs/DSH-0.4.0-RC1-FOLLOWUP.md`。

@@ -15,7 +15,7 @@
 git config --global user.name    # LaoDing（必须与 LICENSE 版权一致）
 git config --global user.email   # <maintainer-email>
 git config --global --get http.https://github.com.proxy   # http://127.0.0.1:7897
-npm whoami                       # dmh2002
+npm whoami                       # tutumumu777
 ```
 
 另一条容易漏的：`~/.npmrc` 配了本地代理（`127.0.0.1:7897`），**第 8 步的核验必须用 `--noproxy '*'` 直连**，
@@ -331,7 +331,7 @@ token 会在后台被作废（改密码、改 2FA 设置、在网站上撤销、
 届时 `npm publish` 只会给一个 401，排查成本远高于发布前敲一行：
 
 ```bash
-npm whoami        # 期望 dmh2002；401 就先 npm login，再 npm publish
+npm whoami        # 期望 tutumumu777；401 就先 npm login，再 npm publish
 ```
 
 `npm login` 走浏览器授权，和 publish 一样属于**用户在自己终端做**的那一半。

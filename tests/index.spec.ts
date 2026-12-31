@@ -2106,7 +2106,7 @@ describe('图片默认种子（issue #22）', () => {
           status: 200, headers: { 'content-type': 'application/json' },
         })
       }
-      if (url.includes('/api/v3/service/region/endpoints')) {
+      if (url.includes('/jarv/api/v1/endpoints/public/encoded')) {
         // 节点发现：这个桩不模拟节点表，明确回空表，让客户端退回默认网关。
         // 不写这一条的话它会落到 `realFetch` —— 真的打外网、拿到 404，然后
         // 顺带把「发现失败」这条调试日志灌进测试输出。
@@ -2154,7 +2154,7 @@ describe('图片默认种子（issue #22）', () => {
     // 得快就通过，拉得慢就读到静态兜底 `QODER_FALLBACK_MODELS`（14 条，`cn` 过滤
     // 后 9 条），断言 `toEqual` 三行模型直接崩。
     //
-    // 1.28.0 加了 `discoverNodes()`（一次额外的 `/region/endpoints` 往返）之后，
+    // 1.28.0 加了 `discoverNodes()`（一次额外的节点表拉取往返）之后，
     // 这个竞态从「偶发」变成「Windows CI 必崩、本机时快时慢」——它不是新 bug，
     // 是这条测试一直存在的运气成分被拉长了。修法不是把断言放宽成「包含这三条」
     // （那会漏掉「多出别的模型」这类真回归），而是**等条件成立**：等到桩里的

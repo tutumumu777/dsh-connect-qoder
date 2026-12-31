@@ -70,10 +70,17 @@ export interface QoderDeviceRisk {
  * 两个 App 都装时，各自优先自己那个 —— 设备身份与区域是绑定的，用错一侧的组件
  * 会被风控拒绝。
  *
- * 这里是 **macOS** 的安装位置；Windows 的安装位置（`%LOCALAPPDATA%\Programs\…`）
- * 由 {@link windowsUmidCandidates} 动态展开后**追加**在 macOS 候选之后 —— Windows
- * 上没有 `/Applications` 目录，不追加的话 find 永远落空，国际版积分/签到就会
- * 因为「取不到设备身份」而读不到。
+ * 这里是 **macOS** 与 **Linux** 的安装位置；Windows 的安装位置
+ * （`%LOCALAPPDATA%\Programs\…`）由 {@link windowsUmidCandidates} 动态展开后
+ * **追加**在这些候选之后 —— Windows 上没有 `/Applications` 或 `/opt/Qoder`，
+ * 不追加的话 find 永远落空，国际版积分/签到就会因为「取不到设备身份」而读不到。
+ *
+ * Linux 实测（Qoder Desktop 0.6.13）：组件在
+ * `/opt/Qoder/resources/umid/runtime-info`，与 macOS 的
+ * `Qoder.app/Contents/Resources/umid/runtime-info` 同构。此前候选表只有
+ * macOS 与 Windows 路径，Linux 上永远取不到三件套，退回 PAT 派生值 ——
+ * 同一个账号的 `machineId` 是真实文件、`machineToken/type/code` 却是派生值，
+ * 与官方客户端的设备指纹不一致。
  *
  * 这张表只认**默认**安装位置；装在别处的由 {@link resolveDeviceRiskComponent}
  * 追加查卸载登记表，见其注释。
@@ -82,10 +89,14 @@ const UMID_CANDIDATES: Readonly<Record<QoderRegion, readonly string[]>> = {
   cn: [
     '/Applications/Qoder CN.app/Contents/Resources/umid/runtime-info',
     '/Applications/Qoder.app/Contents/Resources/umid/runtime-info',
+    '/opt/Qoder CN/resources/umid/runtime-info',
+    '/opt/Qoder/resources/umid/runtime-info',
   ],
   global: [
     '/Applications/Qoder.app/Contents/Resources/umid/runtime-info',
     '/Applications/Qoder CN.app/Contents/Resources/umid/runtime-info',
+    '/opt/Qoder/resources/umid/runtime-info',
+    '/opt/Qoder CN/resources/umid/runtime-info',
   ],
 }
 
@@ -144,11 +155,14 @@ const cache: Partial<Record<QoderRegion, Cached>> = {}
  *
  * @returns 组件绝对路径；快速路径没命中时 undefined（**不代表本机没有**）。
  */
-export function findDeviceRiskComponent(region: QoderRegion): string | undefined {
+export function findDeviceRiskComponent(
+  region: QoderRegion,
+  exists: (path: string) => boolean = existsSync,
+): string | undefined {
   const custom = process.env[UMID_PATH_ENV]
-  if (typeof custom === 'string' && custom !== '' && existsSync(custom)) return custom
+  if (typeof custom === 'string' && custom !== '' && exists(custom)) return custom
   for (const candidate of [...UMID_CANDIDATES[region], ...windowsUmidCandidates(region)]) {
-    if (existsSync(candidate)) return candidate
+    if (exists(candidate)) return candidate
   }
   return undefined
 }

@@ -1,5 +1,5 @@
 /**
- * 上游节点发现（`/api/v3/service/region/endpoints`）。
+ * 上游节点发现（`/jarv/api/v1/endpoints/public/encoded`）。
  *
  * ## 为什么要有这个模块
  *
@@ -7,6 +7,12 @@
  * 节点表，再从表里选一个 inference 节点把聊天请求打过去。同一份节点表把
  * center / inference / securityInference / openapi 分开列出 —— 因为它们的容量与
  * 计费口径不是一个东西。
+ *
+ * 2026-12-29 更新的官方 Qoder Desktop 0.6.13 / agent CLI 1.2.2-hotfix.2 已把
+ * 节点表换到 center 主机的 `/jarv/api/v1/endpoints/public/encoded`：响应带
+ * `x-cosy-encrypt: v1`，正文是 cosy 自定义 base64 编码的 JSON。旧路径
+ * `/api/v3/service/region/endpoints` 对现有账号一直 404（插件此前只能永久退回
+ * 默认网关）。这里照新路径实现，解析仍沿用 {@link parseRegionEndpoints}。
  *
  * 我们此前把 `gateway` 写死在 `QODER_REGIONS` 里，于是聊天永远打同一个主机。
  * 后果不是「慢一点」：撞到该主机当天的额度/分区限制就整个不可用，而同一账号
@@ -43,6 +49,8 @@
  * @module dsh-connect-qoder/endpoints
  */
 
+import { cosyDecode } from './cosy.ts'
+
 /** 一地区发现到的节点集合（只用得到的部分）。 */
 export interface QoderDiscoveredNodes {
   /** 中心节点（发现请求本身、以及部分控制面）。 */
@@ -59,13 +67,13 @@ export interface QoderDiscoveredNodes {
 export type QoderNodeKind = keyof QoderDiscoveredNodes
 
 /**
- * 发现端点路径。
+ * 发现端点路径（官方 center 主机上的公共节点表）。
  *
- * `v3` 是客户端 `aAt` / `Axg` 用的那条；`v5`（`I9i` / `txg`，前缀 `/algo`）是
- * 同一份表的另一个版本。只打 v3：v5 在客户端里是可选/灰度路径，且返回形状
- * 还需 `data` 包装，多打一条没有收益。
+ * 旧版本用的是 `/api/v3/service/region/endpoints`（openapi 主机），已废弃；
+ * 官方客户端现在的请求是 `GET https://center.qoder.sh/jarv/api/v1/endpoints/public/encoded`
+ * （CN 侧的 center 主机为 `gateway.qoder.com.cn`）。
  */
-export const REGION_ENDPOINTS_PATH = '/api/v3/service/region/endpoints'
+export const PUBLIC_ENDPOINTS_PATH = '/jarv/api/v1/endpoints/public/encoded'
 
 /** 与客户端 `B9i = 3e5` 同值：5 分钟。 */
 export const ENDPOINTS_TTL_MS = 5 * 60 * 1000
@@ -73,9 +81,9 @@ export const ENDPOINTS_TTL_MS = 5 * 60 * 1000
 /**
  * 发现**失败**后的冷却：这是我们自己的退避，不是上游的承诺（issue #3）。
  *
- * 现场：`/api/v3/service/region/endpoints` 对部分账号回 404。发现失败本身是
- * 安全的（退回默认网关），但 `isFresh()` 只在**成功**时为真，于是一个 404 会
- * 让每个请求都重打一次发现 —— `discoverNodes()` 在 `chatStream` 与
+ * 现场：旧端点 `/api/v3/service/region/endpoints` 对部分账号回 404。发现失败
+ * 本身是安全的（退回默认网关），但 `isFresh()` 只在**成功**时为真，于是一个
+ * 失败会让每个请求都重打一次发现 —— `discoverNodes()` 在 `chatStream` 与
  * `fetchModels` 里各调一次，等于每个回合多一次往返、多一条 warn。
  *
  * 60 秒而不是 5 分钟：失败通常是**账号级**的（这个号没有节点表），不像成功值
@@ -83,8 +91,25 @@ export const ENDPOINTS_TTL_MS = 5 * 60 * 1000
  */
 export const ENDPOINTS_FAILURE_COOLDOWN_MS = 60 * 1000
 
-/** 与客户端选举超时同量级：发现失败要立刻退回默认，不能拖慢首包。 */
-export const ENDPOINTS_TIMEOUT_MS = 1_000
+/**
+ * 发现超时：官方客户端冷启动时这条请求实测约 1.7 秒（2026-12-31 本机日志），
+ * 给 2 秒；失败仍退回默认网关，绝不让发现挡住聊天。
+ */
+export const ENDPOINTS_TIMEOUT_MS = 2_000
+
+/**
+ * 解码节点表响应。
+ *
+ * 官方接口返回 `x-cosy-encrypt: v1` 的 cosy 自定义 base64 文本；也接受
+ * 未编码的 JSON（便于测试与上游灰度回退）。
+ */
+export function decodeEndpointsPayload(text: string): unknown {
+  const trimmed = text.trim()
+  if (trimmed === '') throw new Error('empty endpoints payload')
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) return JSON.parse(trimmed)
+  const bytes = cosyDecode(trimmed)
+  return JSON.parse(new TextDecoder().decode(bytes))
+}
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value)

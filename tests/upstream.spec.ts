@@ -21,6 +21,7 @@ import {
   QODER_REGIONS,
 } from '../src/upstream.ts'
 import { cosyDecode } from '../src/cosy.ts'
+import { ClientVersionResolver } from '../src/client-version.ts'
 import { QODER_CONSOLE_DOMAIN, QODER_UPSTREAM_DOMAIN } from '../src/status-paths.ts'
 
 describe('region endpoints', () => {
@@ -28,6 +29,7 @@ describe('region endpoints', () => {
     const cn = QODER_REGIONS.cn
     expect(cn.gateway).toBe('https://gateway.qoder.com.cn')
     expect(cn.openapi).toBe('https://openapi.qoder.com.cn')
+    expect(cn.center).toBe('https://gateway.qoder.com.cn')
     expect(cn.chatPath).toContain('/algo/api/v2/service/pro/sse/agent_chat_generation')
   })
 
@@ -35,6 +37,7 @@ describe('region endpoints', () => {
     const global = QODER_REGIONS.global
     expect(global.gateway).toBe('https://api1.qoder.sh')
     expect(global.openapi).toBe('https://openapi.qoder.sh')
+    expect(global.center).toBe('https://center.qoder.sh')
   })
 
   it('网关主机名与卡片「诊断」栏读的是同一处事实', () => {
@@ -47,6 +50,46 @@ describe('region endpoints', () => {
     // 网关 api1.qoder.sh），所以诊断栏不能用控制台域名顶替。
     expect(QODER_UPSTREAM_DOMAIN.global).not.toBe(QODER_CONSOLE_DOMAIN.global)
     expect(QODER_UPSTREAM_DOMAIN.cn).not.toBe(QODER_CONSOLE_DOMAIN.cn)
+  })
+})
+
+describe('客户端版本刷新接线', () => {
+  it('宿主注入解析器后，后续请求改用刷新到的最新版本', async () => {
+    let resolverCalls = 0
+    const resolver = new ClientVersionResolver({
+      fetchImpl: (async () => {
+        resolverCalls += 1
+        return new Response(JSON.stringify([{ tag_name: 'v9.9.9' }]), {
+          status: 200, headers: { 'content-type': 'application/json' },
+        })
+      }) as unknown as typeof fetch,
+    })
+    const chatHeaders: Array<Record<string, string>> = []
+    const fetchImpl = (async (url: string | URL, init?: RequestInit) => {
+      const u = String(url)
+      if (u.includes('/jarv/api/v1/endpoints/public/encoded')) return new Response('{}', { status: 200 })
+      if (u.includes('jobToken') && !u.includes('exchange')) {
+        return new Response(JSON.stringify({
+          id: 'u', name: 'n', expireTime: Date.now() + 1_000_000,
+          securityOauthToken: 'jt-TEST', refreshToken: 'r', userType: 'personal_standard',
+        }), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      if (u.includes('jobToken/exchange')) return new Response(JSON.stringify({ token: 'j' }), { status: 200 })
+      if (u.includes('agent_chat_generation')) {
+        chatHeaders.push(init?.headers as Record<string, string>)
+        return new Response('data: [DONE]\n\n', { status: 200, headers: { 'content-type': 'text/event-stream' } })
+      }
+      return new Response('', { status: 404 })
+    }) as unknown as typeof fetch
+    const client = new QoderUpstreamClient('cn', {
+      fetch: fetchImpl,
+      clientVersionResolver: resolver,
+    })
+    await client.chatStream('pt-x', 'dfmodel', [{ role: 'user', content: 'hi' }], { onDelta: () => {} })
+    await resolver.refresh()
+    await client.chatStream('pt-x', 'dfmodel', [{ role: 'user', content: 'hi' }], { onDelta: () => {} })
+    expect(resolverCalls).toBe(1)
+    expect(chatHeaders[0]!['cosy-version']).toBe('9.9.9')
   })
 })
 
@@ -709,12 +752,11 @@ describe('每日签到（sash campaigns）', () => {
   })
 
   // ======================================================================
-  // 两族令牌并存：chat 用旧的，sash 用新的。
+  // 两族令牌并存：两次交换都发生；chat 的 cosy 会话与 sash 都优先用 exchange 令牌。
   //
-  // 国际版的实测（本机两个真实 PAT，见 tests/live-intl-session.spec.ts）：
-  //   chat/cosy 面只认 `/algo/api/v3/user/jobToken` 的 securityOauthToken
-  //   sash/额度面只认 `/api/v1/jobToken/exchange` 的 token
-  // 国内版两族等价，所以这个差异**只在国际版显形**。
+  // 2026-12-31 复测：新节点表里的 api3/center 拒收旧的 securityOauthToken
+  // （403 code 105），而 `/api/v1/jobToken/exchange` 换来的 jt-… 被 chat 与 sash
+  // 共同接受；所以交换完成后会用该令牌重建 cosy 会话（换不到才回落旧令牌）。
   // ======================================================================
 
   /** A stub that answers BOTH exchanges and records which token each call used. */
@@ -773,6 +815,12 @@ describe('每日签到（sash campaigns）', () => {
     expect(sashAuth()).toBe('Bearer jt-SASH-TOKEN')
     // 明确不许回落到旧令牌：国际版会 401。
     expect(sashAuth()).not.toBe('Bearer jt-CHAT-TOKEN')
+  })
+
+  it('chat 的 cosy 会话同样使用 exchange 令牌（新节点 api3/center 只认它）', async () => {
+    const { client } = dualTokenStub()
+    const holder = await client.ensureSession('pt-x')
+    expect(holder.session.identity.security_oauth_token).toBe('jt-SASH-TOKEN')
   })
 
   it('签到面同样用 sash 那一族的令牌', async () => {
@@ -1443,8 +1491,8 @@ describe('cosy 面协议版本（issue #21）', () => {
     const exchange = calls.find(c => c.url.includes('/user/jobToken'))
     expect(exchange).toBeDefined()
     const version = exchange!.headers['cosy-version']!
-    // 1.1.x 形状：这是 Qoder CLI 的版本线，不是插件的 1.27.x。
-    expect(version).toMatch(/^1\.1\.\d+$/)
+    // 1.x.y 形状：这是 Qoder CLI 的版本线，不是插件的 1.28.x。
+    expect(version).toMatch(/^1\.\d+\.\d+$/)
   })
 
   it('sash 面不受影响：不带 cosy-version，clienttype 仍是 sash 自己的 10', async () => {
@@ -1842,7 +1890,7 @@ describe('会话被上游提前回收（105 / TOKEN_EXPIRE）自愈', () => {
           token: 'jt-SASH', expires_at: new Date(Date.now() + 86_400_000).toISOString(),
         }), { status: 200, headers: { 'content-type': 'application/json' } })
       }
-      if (u.includes('/region/endpoints')) {
+      if (u.includes('/jarv/api/v1/endpoints/public/encoded')) {
         // 1.28.0 起聊天前会先做节点发现；这里让它失败，聊天照旧走默认网关，
         // 否则发现请求会被算成一次 chat、把「第一次失败」吃掉。
         return new Response('', { status: 500 })
@@ -1905,7 +1953,7 @@ describe('节点发现与 inference 节点轮换', () => {
     let endpointCalls = 0
     const fetchImpl = (async (url: string | URL) => {
       const u = String(url)
-      if (u.includes('/api/v3/service/region/endpoints')) {
+      if (u.includes('/jarv/api/v1/endpoints/public/encoded')) {
         endpointCalls += 1
         if (options.nodes === undefined) {
           return new Response('boom', { status: options.status ?? 500 })
@@ -1992,7 +2040,7 @@ describe('节点发现与 inference 节点轮换', () => {
     const chatUrls: string[] = []
     const fetchImpl = (async (url: string | URL) => {
       const u = String(url)
-      if (u.includes('/api/v3/service/region/endpoints')) {
+      if (u.includes('/jarv/api/v1/endpoints/public/encoded')) {
         return new Response(JSON.stringify({ inferNodes: ['unreachable.example.com'] }), {
           status: 200, headers: { 'content-type': 'application/json' },
         })
@@ -2035,7 +2083,7 @@ describe('节点发现与 inference 节点轮换', () => {
     const chatUrls: string[] = []
     const fetchImpl = (async (url: string | URL) => {
       const u = String(url)
-      if (u.includes('/api/v3/service/region/endpoints')) {
+      if (u.includes('/jarv/api/v1/endpoints/public/encoded')) {
         return new Response(JSON.stringify({ inferNodes: ['busy.example.com'] }), {
           status: 200, headers: { 'content-type': 'application/json' },
         })
@@ -2070,7 +2118,7 @@ describe('节点发现与 inference 节点轮换', () => {
     const controller = new AbortController()
     const fetchImpl = (async (url: string | URL) => {
       const u = String(url)
-      if (u.includes('/api/v3/service/region/endpoints')) {
+      if (u.includes('/jarv/api/v1/endpoints/public/encoded')) {
         return new Response(JSON.stringify({ inferNodes: ['infer.example.com'] }), {
           status: 200, headers: { 'content-type': 'application/json' },
         })

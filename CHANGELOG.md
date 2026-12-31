@@ -2,6 +2,42 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 2.0.0（2026-12-31）
+
+> **独立版本线起点。** 自本版起不再沿用上游的 `1.x.y-fork.N` 编号，改为本仓库自己的版本号；
+> 上游关系和继承情况见 README。继续声明 DSH 0.2.x / 0.3.x / 0.4.x 宿主线。
+
+### 修复
+
+- **Linux 上读不到真实 UMID 三件套。** `device-risk.ts` 的候选表原来只有 macOS 与 Windows 路径，
+  Linux 上永远找不到 `/opt/Qoder/resources/umid/runtime-info`，于是 `machineId` 读真实文件、
+  `machineToken/type/code` 退回凭据派生值，与官方客户端指纹不一致。已补 Linux 默认安装路径；
+  实测 `jobToken` 请求带上真实三件套，启动日志不再出现降级警告。
+- **客户端版本一直固定为 1.1.94。** `ClientVersionResolver.refresh()` 从未被调用，也没有接入磁盘缓存。
+  现在宿主启动时非阻塞刷新一次，客户端在请求前按 24 小时 TTL 非阻塞刷新；`cosy-version`、
+  bearer 载荷与 `business.version` 三处同值，内置兜底升到 1.2.8。
+- **节点发现接口已废弃。** 原 `/api/v3/service/region/endpoints` 对本账号持续 404。
+  改走官方 center 主机的 `/jarv/api/v1/endpoints/public/encoded`，按 `x-cosy-encrypt: v1`
+  的 cosy 自定义 base64 解码，再沿用 `parseRegionEndpoints` 解析；CN 与 Global 分别使用
+  `gateway.qoder.com.cn` 与 `center.qoder.sh`。
+- **新节点拒收旧的 cosy 会话令牌。** 节点表切换到 `api3.qoder.sh` / `center.qoder.sh` 后，
+  旧的 `securityOauthToken` 会回 `403 code 105 Login expired`；exchange 换来的 `jt-…`
+  在 api1 / api3 / center 均可用。`exchangeJobToken` 现在在交换成功后用该令牌重建 cosy 会话，
+  换不到时仍回落旧令牌。
+
+### 文档与元数据
+
+- README（中英）与 `docs/FORK-SETUP.md` 更新为独立维护口径、自身仓库链接与安装地址，版本号写到 `2.0.0`。
+- `package.json` 的 `repository` / `homepage` / `bugs` 指向 `tutumumu777/dsh-connect-qoder`；
+  `description` 标明独立维护与继承来源；包名保持 `@dmh2002/dsh-connect-qoder` 不变，避免现有 profile 失效。
+
+### 测试
+
+- `pnpm run typecheck` 0 错误；vitest 1625 通过 / 16 跳过 / 1 失败（既有 `tests/cosy.spec.ts` 的
+  `RSA_PKCS1_PADDING` 环境问题，与本次改动无关）。
+- 真机：重启 DSH 后版本缓存刷新为 1.2.8，节点发现与 UMID 降级警告消失；模型目录 19 个模型，
+  聊天经 `api3.qoder.sh` 返回 200，连续 3 次短对话稳定。
+
 ## 1.28.2-fork.5（2026-12-29）
 
 > **DSH 0.4.0-rc.1 兼容。** 宿主换线后，本插件因 `engines.dsh` 上界 `<0.4.0-0` 被兼容门禁判

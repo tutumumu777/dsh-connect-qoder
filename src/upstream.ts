@@ -68,10 +68,11 @@ import { QODER_UPSTREAM_DOMAIN } from './status-paths.ts'
 import { isRouterModelId } from './native-modality.ts'
 import { QODER_CONNECT_VERSION } from './version.ts'
 import {
-  REGION_ENDPOINTS_PATH,
+  decodeEndpointsPayload,
   ENDPOINTS_TIMEOUT_MS,
   orderWithLastFirst,
   parseRegionEndpoints,
+  PUBLIC_ENDPOINTS_PATH,
   QoderEndpointCache,
 } from './endpoints.ts'
 
@@ -86,6 +87,14 @@ export interface QoderRegionConfig {
   gateway: string
   /** OpenAPI 主机（用量/计划/签到等 sash 接口）。 */
   openapi: string
+  /**
+   * center 主机：公共节点表（`/jarv/api/v1/endpoints/public/encoded`）所在。
+   *
+   * 官方客户端按品牌取不同主机：国际版 `center.qoder.sh`，国内版
+   * `gateway.qoder.com.cn`。节点表本身是公开的（无需鉴权），响应是带
+   * `x-cosy-encrypt: v1` 的 cosy 自定义 base64 编码 JSON。
+   */
+  center: string
   /** SSE 聊天端点。 */
   chatPath: string
   /** 模型目录端点。 */
@@ -203,11 +212,12 @@ const FINISH_PATH = '/algo/api/v2/service/business/finish?Encode=1'
  */
 const CAMPAIGNS_PATH = '/sash/api/v1/me/campaigns'
 /**
- * sash 面专用的令牌交换端点（CLI / 网页那一族）。
+ * CLI / 网页那一族的令牌交换端点（`/api/v1/jobToken/exchange`）。
  *
- * 与 {@link JOB_TOKEN_PATH}（桌面客户端那一族）**并存**，不是替代 —— 实测国际版
- * 的 chat 面只认前者换来的 `securityOauthToken`，而 sash / 额度面只认这里换来的
- * `token`；国内版两族等价。见 `QoderSessionHolder.sashToken`。
+ * 与 {@link JOB_TOKEN_PATH}（桌面客户端那一族）**并存**。新节点表（api3 /
+ * center）拒收旧的 `securityOauthToken`（403 code 105），而这里换来的 `jt-…`
+ * 被 chat、模型目录与 sash 面共同接受；所以它同时服务 chat 与 sash，见
+ * `QoderSessionHolder.sashToken`。
  */
 const SASH_TOKEN_PATH = '/api/v1/jobToken/exchange'
 const CAMPAIGNS_QUERY = '?forceRefresh=true'
@@ -381,6 +391,8 @@ export const QODER_REGIONS: Readonly<Record<QoderRegion, QoderRegionConfig>> = {
     // 不可能各说一套。
     gateway: `https://${QODER_UPSTREAM_DOMAIN.cn}`,
     openapi: 'https://openapi.qoder.com.cn',
+    // 官方 worker 运行时 CN 品牌的 center 主机与网关同机。
+    center: `https://${QODER_UPSTREAM_DOMAIN.cn}`,
     chatPath: CHAT_PATH,
     modelsPath: MODELS_PATH,
     jobTokenPath: JOB_TOKEN_PATH,
@@ -390,6 +402,7 @@ export const QODER_REGIONS: Readonly<Record<QoderRegion, QoderRegionConfig>> = {
   global: {
     gateway: `https://${QODER_UPSTREAM_DOMAIN.global}`,
     openapi: 'https://openapi.qoder.sh',
+    center: 'https://center.qoder.sh',
     chatPath: CHAT_PATH,
     modelsPath: '/algo/api/v2/model/list?Encode=1',
     jobTokenPath: '/algo/api/v3/user/jobToken?Encode=1',
@@ -667,6 +680,14 @@ export interface QoderUpstreamOptions {
    */
   clientVersion?: string
   /**
+   * 可选的版本解析器（带磁盘缓存）。宿主传入时，客户端会在发请求前
+   * **非阻塞**触发一次按 TTL 的刷新，让 `cosy-version` 跟上真实最新 CLI 版本。
+   *
+   * 缺省不传时保持旧行为：不主动打 releases 接口（单元测试与显式
+   * `clientVersion` 完全不受影响）。
+   */
+  clientVersionResolver?: ClientVersionResolver
+  /**
    * 设备身份来源模式（默认 `real`）。见 {@link QoderDeviceIdentityMode}。
    *
    * `real`：本机 `machine_id` 文件 + UMID 组件（取不到则逐字段退回派生）。
@@ -716,18 +737,21 @@ export type QoderTurnEndReason = 'end_turn' | 'abort' | 'error' | 'max_turns' | 
   /** 会话过期毫秒时间戳；0 表示未知。 */
   expireAtMs: number
   /**
-   * 另一族令牌：`POST /api/v1/jobToken/exchange` 换来的 `token`，sash 面专用。
+   * 另一族令牌：`POST /api/v1/jobToken/exchange` 换来的 `token`。
    *
-   * 国际版需要**两族并存**，实测（本机两个真实 PAT，只读）：
+   * 早期实测（2026-10）两族是分开的：
    *
    * | 面 | 认哪一族 |
    * | --- | --- |
    * | chat / cosy（模型对话） | 旧的 `securityOauthToken`（本字段缺席） |
    * | sash / 额度（积分、签到） | 新的 `token`（本字段） |
    *
-   * 换成新的会让国际版对话 403（code 105 登录态失效），继续用旧的会让国际版积分
-   * 401（TOKEN_EXPIRE）—— 而令牌 `expireTime` 还有 24 小时，所以不是过期问题。
-   * 国内版两族等价，这个差异**只在国际版显形**。
+   * 2026-12-31 随官方 Desktop 0.6.13 / CLI 1.2.2 的节点表切换复测：旧的
+   * `securityOauthToken` 在默认网关 `api1.qoder.sh` 仍可用，但被新节点表里的
+   * `api3.qoder.sh` 与 `center.qoder.sh` 回 `403 {"code":"105","message":"Login expired"}`；
+   * 这里换来的 `jt-…` 在 `api1`、`api3`、`center` 三个节点都被接受（同一次交换
+   * 后实测模型目录与对话均 200）。所以交换流程结束后会用本字段重建 cosy 会话；
+   * 只有换不到时才回落到旧的 `securityOauthToken`（国内版两族本来就等价）。
    *
    * 缺席 = 还没换过（或者换失败）。sash 那一支宁可回落到旧令牌（国内版足够）
    * 也不整体失败。
@@ -931,6 +955,8 @@ export class QoderUpstreamClient {
   private readonly identityOverride: QoderIdentityOverride | undefined
   /** 客户端版本解析器：头、bearer 载荷、`business.version` 三处同源。 */
   private readonly clientVersionResolver: ClientVersionResolver
+  /** 是否由宿主注入了带持久化缓存的解析器（是则请求前非阻塞刷新）。 */
+  private readonly autoRefreshClientVersion: boolean
   /** prompt-cache 标记（默认 undefined = 不标记）。 */
   private readonly cacheControl: { type: 'ephemeral'; ttl?: '1h' } | undefined
 
@@ -1149,16 +1175,28 @@ export class QoderUpstreamClient {
       : undefined
     this.deviceIdentity = options.deviceIdentity ?? 'real'
     this.identityOverride = options.identityOverride
-    this.clientVersionResolver = new ClientVersionResolver(
+    this.clientVersionResolver = options.clientVersionResolver ?? new ClientVersionResolver(
       options.clientVersion !== undefined && options.clientVersion !== ''
         ? { override: options.clientVersion, ...(options.fetch === undefined ? {} : { fetchImpl: options.fetch }) }
         : (options.fetch === undefined ? {} : { fetchImpl: options.fetch }),
     )
+    this.autoRefreshClientVersion = options.clientVersionResolver !== undefined
     this.cacheControl = options.cacheControl
   }
 
   private log(message: string): void {
     this.logger(`dsh-connect-qoder: ${message}`)
+  }
+
+  /**
+   * 非阻塞刷新客户端版本（仅当宿主注入了带磁盘缓存的解析器）。
+   *
+   * `refresh()` 自带 24h TTL 与并发去重，失败也不抛；这里不 await，避免
+   * releases 接口拖慢首包。刷新完成后 `clientVersion` 自然切到新值。
+   */
+  private refreshClientVersion(): void {
+    if (!this.autoRefreshClientVersion) return
+    void this.clientVersionResolver.refresh().catch(() => {})
   }
 
   /** 某一凭证的会话是否已过期（或即将过期）。 */
@@ -1183,6 +1221,7 @@ export class QoderUpstreamClient {
    * UMID 组件，任何一路取不到才退回派生值并记录原因。
    */
   async exchangeJobToken(credential: string): Promise<QoderJobToken> {
+    this.refreshClientVersion()
     const fingerprint = deriveFingerprint('', credential, this.installSalt)
     const device = await resolveDeviceIdentity({
       region: this.regionKey,
@@ -1247,6 +1286,17 @@ export class QoderUpstreamClient {
     // 401 与「真被拒」长得一模一样（实测正是如此：第一次 401、第二次 200），
     // 排查起来极贵。第二次交换多花一次上游往返，换「第一次读积分就是对的」。
     await this.refreshSashToken(credential, holder)
+    // 用 exchange 换来的新令牌重建 cosy 会话：新节点表里的 api3（inference）
+    // 与 center（openapi/models）拒收旧的 securityOauthToken（403 code 105），
+    // 只认这枚与官方客户端同源的 jt-…。换不到时保持旧会话不变（国内版兼容）。
+    if (typeof holder.sashToken === 'string' && holder.sashToken !== '') {
+      holder.session = newCosySession(
+        { ...identity, security_oauth_token: holder.sashToken },
+        device.machineId,
+        device.machineToken,
+        device.machineType,
+      )
+    }
     this.holders.set(credential, holder)
     this.currentKey = credential
     this.log(`jobToken 已交换: ${jobToken.name} (${jobToken.id})`)
@@ -1317,6 +1367,7 @@ export class QoderUpstreamClient {
    * 已有有效会话时直接复用（不重复交换）。
    */
   async ensureSession(credential: string): Promise<QoderSessionHolder> {
+    this.refreshClientVersion()
     if (this.isSessionValid(credential)) {
       return this.holders.get(credential)!
     }
@@ -1327,28 +1378,36 @@ export class QoderUpstreamClient {
   /**
    * 取一份可用的节点表，失败时静默返回 undefined。
    *
-   * **绝不因为发现失败就挡住聊天**：客户端对选举只给 1 秒（`NCn=2e3` / `1e3`），
-   * 超时就退回环境默认端点继续跑。这里同法 —— 发现是优化，不是前置条件。
+   * **绝不因为发现失败就挡住聊天**：超时就退回环境默认端点继续跑。发现是优化，
+   * 不是前置条件。
    *
-   * 请求本身走 center 主机（即本区域的 `openapi` 主机：客户端的 `ste()` 返回
-   * `Rp("center")`，`Gde` 里 center 与 openapi 指向同一台 `$9`）；鉴权与
-   * `fetchModels` 一样用 bearer。失败原因只记 debug 级别 —— 它是常态，不是故障。
+   * 官方客户端现在的节点表是 center 主机上的公开接口
+   * （`/jarv/api/v1/endpoints/public/encoded`），无需鉴权，正文是 cosy 自定义
+   * base64 编码的 JSON。旧请求（openapi 主机 `/api/v3/service/region/endpoints`）
+   * 已废弃且对本账号回 404。失败原因只记 warn 级别 —— 发现失败是常态，不是故障。
    */
-  private async discoverNodes(holder: QoderSessionHolder, signal?: AbortSignal): Promise<void> {
+  private async discoverNodes(signal?: AbortSignal): Promise<void> {
     // 失败冷却也要跳过（issue #3）：`isFresh()` 只在成功时为真，于是
-    // `/region/endpoints` 对某个账号 404 时，每个聊天请求都会再打一次发现。
+    // 节点表接口返回错误时，每个聊天请求都会再打一次发现。
     if (this.endpoints.isFresh() || this.endpoints.isCoolingDown()) return
-    const url = `${this.region.openapi}${REGION_ENDPOINTS_PATH}`
+    const url = `${this.region.center}${PUBLIC_ENDPOINTS_PATH}`
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(new Error('endpoint election timed out')), ENDPOINTS_TIMEOUT_MS)
-    // 调用方的取消也要生效：否则一场被取消的对话还要多挂 1 秒的发现请求。
+    const timer = setTimeout(() => controller.abort(new Error('endpoint discovery timed out')), ENDPOINTS_TIMEOUT_MS)
+    // 调用方的取消也要生效：否则一场被取消的对话还要多挂一次发现请求。
     const onAbort = (): void => controller.abort(signal?.reason)
     signal?.addEventListener('abort', onAbort, { once: true })
     try {
-      const data = await this.bearerGet(holder, url, controller.signal)
+      const resp = await this.fetchImpl(url, {
+        headers: { accept: '*/*' },
+        signal: controller.signal,
+      })
+      if (resp.status !== 200) {
+        throw new Error(`请求失败: HTTP ${resp.status} ${truncate(await resp.text().catch(() => ''), 120)}`)
+      }
+      const data = decodeEndpointsPayload(await resp.text())
       const parsed = parseRegionEndpoints(data)
       if (parsed === undefined) {
-        this.log(`节点表为空或形状不识别（${REGION_ENDPOINTS_PATH}），继续用默认网关`)
+        this.log(`节点表为空或形状不识别（${PUBLIC_ENDPOINTS_PATH}），继续用默认网关`)
         return
       }
       this.endpoints.write(parsed)
@@ -1400,7 +1459,7 @@ export class QoderUpstreamClient {
   ): Promise<QoderUpstreamModel[]> {
     const holder = await this.ensureSession(credential)
     // 目录同样可能按节点分区下发；先尝试发现，失败就用默认网关（见 discoverNodes）。
-    await this.discoverNodes(holder, signal)
+    await this.discoverNodes(signal)
     const modelsBase = this.endpoints.read()?.openapi[0] ?? `${this.region.gateway}/`
     const url = `${modelsBase.replace(/\/$/, '')}${this.region.modelsPath}`
     const data = await this.bearerGet(
@@ -1582,7 +1641,7 @@ export class QoderUpstreamClient {
 
     const body = JSON.stringify(template)
     // 先发现节点（失败静默退回默认网关），再决定这次打哪个 inference 节点。
-    await this.discoverNodes(holder, options.signal)
+    await this.discoverNodes(options.signal)
     const chatBase = this.chatBaseUrl()
 
     /**

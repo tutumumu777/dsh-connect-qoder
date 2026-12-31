@@ -1,8 +1,8 @@
 {
   "name": "@dmh2002/dsh-connect-qoder",
   "displayName": "DSH Connect Qoder",
-  "description": "把 Qoder（通义灵码国内版 / 国际版）接入 DeepSeek Harness：PAT 多账号池、积分读数与模型管理。（bokutake/dsh-connect-qoder 的分叉，再上溯 dingminhua/dsh-connect-qoder）",
-  "version": "1.28.2-fork.5",
+  "description": "把 Qoder（通义灵码国内版 / 国际版）接入 DeepSeek Harness：PAT 多账号池、积分读数与模型管理。（独立维护，源自 bokutake/dsh-connect-qoder，再上溯 dingminhua/dsh-connect-qoder）",
+  "version": "2.0.0",
   "author": "tutumumu777",
   "contributors": [
     "dingminhua (upstream author, https://github.com/dingminhua/dsh-connect-qoder)",
@@ -102,11 +102,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bokutake/dsh-connect-qoder.git"
+    "url": "git+https://github.com/tutumumu777/dsh-connect-qoder.git"
   },
-  "homepage": "https://github.com/bokutake/dsh-connect-qoder#readme",
+  "homepage": "https://github.com/tutumumu777/dsh-connect-qoder#readme",
   "bugs": {
-    "url": "https://github.com/bokutake/dsh-connect-qoder/issues"
+    "url": "https://github.com/tutumumu777/dsh-connect-qoder/issues"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": ">=4.0.1-rc.1 <5.0.0 || >=4.0.2 <5.0.0",

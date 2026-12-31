@@ -37,8 +37,8 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-/** 内置兜底：一个**确实发布过**的 CN CLI 版本（实测抓包用的就是它）。 */
-export const BUNDLED_CLIENT_VERSION = '1.1.94'
+/** 内置兜底：一个**确实发布过**的 CN CLI 版本（2026-12-30 发布的 1.2.8）。 */
+export const BUNDLED_CLIENT_VERSION = '1.2.8'
 
 /** Qoder CLI 的发布列表（两个区域共用，返回的是公开的版本清单）。 */
 export const QODER_CLI_RELEASES_URL =

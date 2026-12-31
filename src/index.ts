@@ -24,8 +24,10 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
+import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import type { AdapterRegistrationHandle, DirectoryRegistrationHandle } from '@deepseek-ai/dsh-llm'
 import { QoderUpstreamClient } from './upstream.ts'
+import { resolveClientVersion } from './client-version.ts'
 import { failoverNoticeText, queuedFailoverNoticeText, upstreamDownFailoverNoticeText } from './failover-notice.ts'
 import type { QoderUsage, QoderChatDelta, QoderRegion, QoderUpstreamError, UpstreamErrorKind, QoderCampaignFeed } from './upstream.ts'
 import type { QoderIdentityOverride } from './device-identity.ts'
@@ -1125,6 +1127,11 @@ export function apply(ctx: Context, config: Config): void {
   const settingsNs = settingsNamespaceOf(ctx)
   const log = (message: string): void => ctx.logger.warn(`dsh-connect-qoder: ${message}`)
   let stopped = false
+  // 客户端版本（cosy-version 头 / bearer 载荷 / business.version 三处同源）：
+  // 带磁盘缓存，启动时非阻塞拉一次最新 CLI 版本；每次请求前客户端也会按 TTL
+  // 触发一次非阻塞刷新。以前这个解析器从未被调用，插件一直报内置的 1.1.94。
+  const clientVersionResolver = resolveClientVersion(resolveDshHome())
+  void clientVersionResolver.refresh()
 
   const stacks = {} as Record<QoderRegion, QoderRegionStack>
   /**
@@ -1308,6 +1315,7 @@ function displayModels(region: QoderRegion): readonly QoderModelInfo[] {
     const upstream = new QoderUpstreamClient(region, {
       logger: log,
       deviceIdentity: deviceIdentityModeOf(config),
+      clientVersionResolver,
       ...identityOverrideOf(config),
     })
     const catalog = new QoderCatalog(QODER_FALLBACK_MODELS.map(fallbackModelInfo))

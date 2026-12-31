@@ -8,9 +8,11 @@
 
 <p align="center"><b>把 Qoder（通义灵码国内版 / 国际版）的模型接入 DeepSeek Harness，并提供账号池、每日签到、积分读数与模型管理。</b></p>
 
-> **本仓库是 fork。** 上游 `bokutake/dsh-connect-qoder`（1.28.2，再上溯 `dingminhua/dsh-connect-qoder`）。
-> 相对上游额外保留三处本机修复：剥掉 system 里的 DSH 身份开场白（绕开 10605 内容拒绝）、
-> `105` / `TOKEN_EXPIRE` 会话过期自愈、上下文档位 200K / 400K / 1M 默认 1M。
+> **本仓库独立维护。** 源自 `bokutake/dsh-connect-qoder`（1.28.2，再上溯 `dingminhua/dsh-connect-qoder`）；
+> 自 `2.0.0` 起使用独立版本号，不再跟随上游编号，与上游没有隶属关系。
+> 相对上游额外保留：剥掉 system 里的 DSH 身份开场白（绕开 10605 内容拒绝）、
+> `105` / `TOKEN_EXPIRE` 会话过期自愈、上下文档位 200K / 400K / 1M 默认 1M，
+> 以及 Linux UMID、客户端版本刷新、官方节点发现接口与 exchange 令牌等修复。
 > 其他电脑的安装步骤见 [docs/FORK-SETUP.md](docs/FORK-SETUP.md)。
 
 <p align="center">
@@ -20,15 +22,14 @@
   <a href="#配置">配置</a> ·
   <a href="#账号池">账号池</a> ·
   <a href="CHANGELOG.md">更新日志</a> ·
-  <a href="https://github.com/bokutake/dsh-connect-qoder/issues">问题反馈</a>
+  <a href="https://github.com/tutumumu777/dsh-connect-qoder/issues">问题反馈</a>
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/%40bokutake%2Fdsh-connect-qoder"><img src="https://img.shields.io/npm/v/%40bokutake%2Fdsh-connect-qoder?style=flat-square&label=npm&color=cb3837" alt="npm version"></a>
-  <a href="https://www.npmjs.com/package/%40bokutake%2Fdsh-connect-qoder"><img src="https://img.shields.io/npm/d18m/%40bokutake%2Fdsh-connect-qoder?style=flat-square&label=downloads&color=cb3837" alt="npm downloads"></a>
-  <a href="https://github.com/bokutake/dsh-connect-qoder/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/bokutake/dsh-connect-qoder/ci.yml?branch=main&style=flat-square&label=tests" alt="test status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/bokutake/dsh-connect-qoder?style=flat-square" alt="MIT license"></a>
-  <a href="https://github.com/bokutake/dsh-connect-qoder/stargazers"><img src="https://img.shields.io/github/stars/bokutake/dsh-connect-qoder?style=flat-square" alt="GitHub stars"></a>
+  <a href="https://github.com/tutumumu777/dsh-connect-qoder/releases/latest"><img src="https://img.shields.io/github/v/release/tutumumu777/dsh-connect-qoder?style=flat-square&label=release" alt="Release"></a>
+  <a href="https://github.com/tutumumu777/dsh-connect-qoder/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/tutumumu777/dsh-connect-qoder/ci.yml?branch=main&style=flat-square&label=tests" alt="test status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/tutumumu777/dsh-connect-qoder?style=flat-square" alt="MIT license"></a>
+  <a href="https://github.com/tutumumu777/dsh-connect-qoder/stargazers"><img src="https://img.shields.io/github/stars/tutumumu777/dsh-connect-qoder?style=flat-square" alt="GitHub stars"></a>
 </p>
 
 一个独立的 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) bundle 插件。它把 Qoder 账号的模型接到 DSH 的模型选择器，同时提供模型管理与只读的用量概览。**国内版与国际版是两个并行的供应商（`qoder` / `qoder-global`），可同时使用**；插件的设置页以 tab 区分两者，方便统一管理。
@@ -92,14 +93,14 @@ DSH PiAiAdapter（每个 provider 一套）
 ### 从发布包安装（推荐）
 
 ```bash
-dsh plugin --profile desktop add @bokutake/dsh-connect-qoder   # Desktop
-dsh plugin --profile web add @bokutake/dsh-connect-qoder       # Web
+dsh plugin --profile desktop add @dmh2002/dsh-connect-qoder   # Desktop
+dsh plugin --profile web add @dmh2002/dsh-connect-qoder       # Web
 ```
 
-> **从上游换装**：包名已从 `@dmh2002/dsh-connect-qoder` 改为 `@bokutake/dsh-connect-qoder`。
-> 先 `dsh plugin remove @dmh2002/dsh-connect-qoder` 再装新的 —— 两个包名不同，可以并存，
-> 但同时启用会让同一个 provider 注册两次。**配置不会丢**：插件在 DSH 内的标识不带作用域
-> （见下面那条说明），账号池与模型勾选照旧生效。
+> **从其他 fork 或上游换装**：包名仍是 `@dmh2002/dsh-connect-qoder`。
+> 若你之前装的是 `@bokutake/dsh-connect-qoder` 或其他作用域，先 `dsh plugin remove` 旧包名
+> 再装这个 —— 不同包名可以并存，但同时启用会让同一个 provider 注册两次。**配置不会丢**：
+> 插件在 DSH 内的标识不带作用域（见下面那条说明），账号池与模型勾选照旧生效。
 
 装完**重启该 profile 的 DSH 进程**（bundle 的 host 半边在启动时加载）。也可以在 DSH 的「插件市场 / Bundles」里搜 `dsh-connect-qoder` 一键安装。
 
@@ -111,12 +112,12 @@ dsh plugin --profile web add @bokutake/dsh-connect-qoder       # Web
 >
 > 新入口内部以 `ELECTRON_RUN_AS_NODE` 运行 `app.asar` 里的 `dsh/lib/bin.js`，profile 仍由 `--profile` 决定。
 
-> npm 包名带 `@bokutake/` 作用域（本仓库是独立分叉，已从上游的 `@dmh2002/` 换过来）。插件在 DSH 内的**配置标识不带作用域**——设置命名空间、`/plugins/dsh-connect-qoder/…` 路由与命令行程序名都仍是 `dsh-connect-qoder`，所以从上游换装或从 0.2.0 之前升级的用户，配置照旧生效，不用重填 PAT。设置页的寻址也不再依赖包名：它是 `settings.section`，键是**不带作用域**的 entry id。但**浏览器 bundle 的模块 id、模型选择器标签与「设置」按钮退回插件市场时用的包名**仍按带作用域的包名建，这几处由构建期从 `package.json` 注入，改包名不会漏下它们。
+> npm 包名是 `@dmh2002/dsh-connect-qoder`（历史 fork 沿用的包名，本仓库独立维护）。插件在 DSH 内的**配置标识不带作用域**——设置命名空间、`/plugins/dsh-connect-qoder/…` 路由与命令行程序名都仍是 `dsh-connect-qoder`，所以从上游换装或从 0.2.0 之前升级的用户，配置照旧生效，不用重填 PAT。设置页的寻址也不再依赖包名：它是 `settings.section`，键是**不带作用域**的 entry id。但**浏览器 bundle 的模块 id、模型选择器标签与「设置」按钮退回插件市场时用的包名**仍按带作用域的包名建，这几处由构建期从 `package.json` 注入，改包名不会漏下它们。
 
 ### 从源码构建（开发）
 
 ```bash
-git clone https://github.com/bokutake/dsh-connect-qoder.git
+git clone https://github.com/tutumumu777/dsh-connect-qoder.git
 cd dsh-connect-qoder
 pnpm install
 pnpm run check        # typecheck + test + build 全绿后再安装
@@ -307,7 +308,7 @@ pnpm exec dsh-connect-qoder doctor --json        # 机器可读输出
 `status` 会真实交换一次 jobToken 并拉取模型目录（随后只读查询一次用量），因此需要对应区域的环境变量或 vault PAT；`doctor` 完全离线。
 
 > **两条实测过的注意事项**：
-> 1. **别用 `node node_modules/dsh-connect-qoder/lib/bin.js` 这种裸路径**——包名带作用域，软链在 `node_modules/@bokutake/dsh-connect-qoder`（旧版是 `@dmh2002/`），写旧路径只会得到 `MODULE_NOT_FOUND`（缺的是**入口文件**，不是 peer）。
+> 1. **别用 `node node_modules/dsh-connect-qoder/lib/bin.js` 这种裸路径**——包名带作用域，软链在 `node_modules/@dmh2002/dsh-connect-qoder`，写旧路径只会得到 `MODULE_NOT_FOUND`（缺的是**入口文件**，不是 peer）。
 > 2. CLI 依赖宿主提供的 peer 包（`@deepseek-ai/dsh-atomic-write` / `dsh-home-paths`）。本机实测：pnpm 会随包把它们装进 profile 的依赖树，`pnpm exec` 与 npm 装的 tarball 都能跑通。但这**取决于 pnpm 版本与 `auto-install-peers` 配置**——如果在你机器上报 `Cannot find package '@deepseek-ai/dsh-atomic-write'`，那是这一层没装上；设置页与 provider **不受影响**（它们在宿主进程内，宿主自己解析这些名字）。同族 workbuddy 的 issue #47 是同一个形状，其修复方案（宿主优先、按需回落自带实现）适用于本项目，尚未移植。
 
 ## 平台支持

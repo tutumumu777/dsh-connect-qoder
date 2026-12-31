@@ -197,7 +197,9 @@ describe('用量查询的 sash 头按区域附加', () => {
       }
       seen.push(Object.fromEntries(new Headers(init?.headers ?? {}).entries()))
       // 主路径一律 401 → 迫使 fetchUsage 走 fetchUsageDirect 回退。
-      return new Response(JSON.stringify({ code: 'TOKEN_EXPIRE' }), {
+      // 用非会话过期的 401：否则 withStaleSessionRetry 会把整轮再跑一遍（4 次请求），
+      // 这里要单独验证「主路径 + 直连回退」两条请求都带齐风控头。
+      return new Response(JSON.stringify({ code: 'TOKEN_INVALID' }), {
         status: 401, headers: { 'content-type': 'application/json' },
       })
     }) as unknown as typeof fetch
@@ -215,17 +217,23 @@ describe('用量查询的 sash 头按区域附加', () => {
 
 describe('本机组件探测', () => {
   it('国内版优先 Qoder CN，国际版优先 Qoder', () => {
-    // 这条断言说的是**候选表**的区域优先级。`QODER_UMID_PATH` 是用户的显式指定、优先级在
-    // 候选表之上（由下一条用例专门覆盖），留着它这条就测错了对象 —— 比如用户按报错提示
-    // 把路径指到国际版组件上时，国内版这里会拿到国际版路径，于是断言失败。
+    // 这条断言说的是**候选表**的区域优先级。`QODER_UMID_PATH` 是用户的显式指定、
+    // 优先级在候选表之上（由下一条用例专门覆盖），留着它这条就测错了对象。
     delete process.env[UMID_PATH_ENV]
-    const cn = findDeviceRiskComponent('cn')
-    const global = findDeviceRiskComponent('global')
-    // 组件存在时，各自的优先路径必须命中自己那一侧（设备身份与区域绑定）。
-    // macOS 路径带 `.app`（`Qoder CN.app` / `Qoder.app`），Windows 路径带
-    // `Programs\Qoder CN\` / `Programs\Qoder\` —— 断言只认目录名里的 App 名。
-    if (cn !== undefined) expect(cn).toMatch(/Qoder CN/i)
-    if (global !== undefined) expect(global).toMatch(/[\\/]Qoder([\\/]|\.app)/i)
+    // 用注入的 exists 固定「本机只装了 Qoder CN.app 与 Qoder.app」两种位置，
+    // 不依赖运行测试的机器上实际装了哪个客户端。
+    const macExists = (path: string): boolean =>
+      path.includes('/Applications/Qoder CN.app/') || path.includes('/Applications/Qoder.app/')
+    expect(findDeviceRiskComponent('cn', macExists)).toMatch(/Qoder CN/i)
+    expect(findDeviceRiskComponent('global', macExists)).toMatch(/[\\/]Qoder([\\/]|\.app)/i)
+  })
+
+  it('Linux 上候选表包含 /opt/Qoder/resources/umid/runtime-info', () => {
+    delete process.env[UMID_PATH_ENV]
+    const linuxPath = '/opt/Qoder/resources/umid/runtime-info'
+    expect(findDeviceRiskComponent('global', path => path === linuxPath)).toBe(linuxPath)
+    // 只有 Qoder 桌面端装在本机、没有 CN 版时，CN 区域也允许回落到这个组件。
+    expect(findDeviceRiskComponent('cn', path => path === linuxPath)).toBe(linuxPath)
   })
 })
 

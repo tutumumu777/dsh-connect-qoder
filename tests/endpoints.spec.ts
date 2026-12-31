@@ -10,11 +10,25 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  decodeEndpointsPayload,
   ENDPOINTS_TTL_MS,
   QoderEndpointCache,
   orderWithLastFirst,
   parseRegionEndpoints,
 } from '../src/endpoints.ts'
+import { cosyEncode } from '../src/cosy.ts'
+
+describe('decodeEndpointsPayload', () => {
+  it('解码官方 x-cosy-encrypt: v1 的 cosy 自定义 base64 响应', () => {
+    const payload = { inferNodes: [{ url: 'https://api3.qoder.sh', type: 'public' }], centerNodes: [] }
+    const encoded = cosyEncode(new TextEncoder().encode(JSON.stringify(payload)))
+    expect(decodeEndpointsPayload(encoded)).toEqual(payload)
+  })
+
+  it('兼容未编码的 JSON（测试桩与灰度回退）', () => {
+    expect(decodeEndpointsPayload('{"inferNodes":[]}')).toEqual({ inferNodes: [] })
+  })
+})
 
 describe('parseRegionEndpoints', () => {
   it('读客户端真实字段：centerNodes / inferNodes / security / openapiNodes', () => {
@@ -122,7 +136,7 @@ describe('QoderEndpointCache', () => {
 })
 
 /**
- * issue #3 附带发现：`/api/v3/service/region/endpoints` 对部分账号 404。
+ * issue #3 附带发现：旧节点发现端点 `/api/v3/service/region/endpoints` 对部分账号 404。
  *
  * 发现失败本身是安全的（退回默认网关），但此前**没有负缓存** —— `isFresh()`
  * 只有成功时才为真，于是一个 404 会让**每个聊天请求**都多打一次发现请求
