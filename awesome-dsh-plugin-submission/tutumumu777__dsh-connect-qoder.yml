@@ -1,5 +1,5 @@
-url: https://github.com/dingminhua/dsh-connect-qoder
-name: dingminhua/dsh-connect-qoder
+url: https://github.com/tutumumu777/dsh-connect-qoder
+name: tutumumu777/dsh-connect-qoder
 category: model
 description:
   en: Connects Qoder (Lingma CN / international) models to DSH through their PATs, with a per-region multi-account pool, daily check-in, automatic failover, and read-only credit visibility.

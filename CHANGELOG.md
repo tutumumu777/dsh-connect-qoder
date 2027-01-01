@@ -2,6 +2,19 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 2.1.0（2027-01-01）
+
+> **包名迁到自己的 npm 作用域。** 包名从 `@dmh2002/dsh-connect-qoder` 改为
+> `@tutumumu777/dsh-connect-qoder`。DSH 内的配置标识（entry id、设置命名空间、
+> `/plugins/dsh-connect-qoder/…` 路由、CLI 程序名）仍保持不带作用域，已有配置照旧生效；
+> 需要卸载旧包名再装新包名（两者可并存但会重复注册 provider）。
+
+### 变更
+
+- 包名改为 `@tutumumu777/dsh-connect-qoder`；`cordis.patch.yml` 的 `name` 同步。
+- README（中英）、`docs/FORK-SETUP.md` 的安装命令、校验路径与 tgz 链接同步。
+- 本地 profile 的 `link:` 依赖键改为新包名，`dsh.profile.bundles` 同步。
+
 ## 2.0.0（2026-12-31）
 
 > **独立版本线起点。** 自本版起不再沿用上游的 `1.x.y-fork.N` 编号，改为本仓库自己的版本号；

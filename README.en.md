@@ -90,14 +90,13 @@ Encoding and signing details (custom alphabet, `n/3` rearrangement, `cosy&<SECRE
 ### From a published package (recommended)
 
 ```bash
-dsh plugin --profile desktop add @dmh2002/dsh-connect-qoder   # Desktop
-dsh plugin --profile web add @dmh2002/dsh-connect-qoder       # Web
+dsh plugin --profile desktop add @tutumumu777/dsh-connect-qoder   # Desktop
+dsh plugin --profile web add @tutumumu777/dsh-connect-qoder       # Web
 ```
 
-> **Switching from another fork or upstream**: the package name remains `@dmh2002/dsh-connect-qoder`.
-> If you previously installed `@bokutake/dsh-connect-qoder` or another scope, run `dsh plugin remove`
-> for the old name first, then install this one — different package names can coexist, but enabling
-> both at once registers the same provider twice. **Your configuration is not lost**: the plugin's
+> **Switching from another fork or upstream**: the package name is `@tutumumu777/dsh-connect-qoder` (previously `@dmh2002/dsh-connect-qoder`).
+> Run `dsh plugin remove` for the old name first (it was `@dmh2002/dsh-connect-qoder`), then install
+> this one — different package names can coexist, but enabling both at once registers the same provider twice. **Your configuration is not lost**: the plugin's
 > identity inside DSH is unscoped (see the note below), so the account pool and model selections
 > carry over.
 
@@ -111,7 +110,7 @@ Then **restart that profile's DSH process** (the host half of a bundle loads at 
 >
 > That entry runs `dsh/lib/bin.js` inside `app.asar` via `ELECTRON_RUN_AS_NODE`; the profile is still chosen with `--profile`.
 
-> The npm package name is `@dmh2002/dsh-connect-qoder` (a historical fork name this repository continues to use while maintaining it independently). The plugin's **configuration identity inside DSH does not** — the settings namespace, the `/plugins/dsh-connect-qoder/…` routes and the CLI program name all stay `dsh-connect-qoder`, so anyone switching from upstream or upgrading from 0.2.0 keeps their saved configuration with no need to re-enter PATs. The settings page's addressing no longer depends on the package name either: it is a `settings.section` keyed by the **unscoped** entry id. But the **browser bundle's module id**, the model-picker label and the package name the Settings button falls back to when jumping into the plugin market are still keyed by the scoped package name; these are injected from `package.json` at build time, so a rename cannot leave them behind.
+> The npm package name is `@tutumumu777/dsh-connect-qoder` (this repository's own scope; the entry id remains the unscoped `dsh-connect-qoder`). The plugin's **configuration identity inside DSH does not** — the settings namespace, the `/plugins/dsh-connect-qoder/…` routes and the CLI program name all stay `dsh-connect-qoder`, so anyone switching from upstream or upgrading from 0.2.0 keeps their saved configuration with no need to re-enter PATs. The settings page's addressing no longer depends on the package name either: it is a `settings.section` keyed by the **unscoped** entry id. But the **browser bundle's module id**, the model-picker label and the package name the Settings button falls back to when jumping into the plugin market are still keyed by the scoped package name; these are injected from `package.json` at build time, so a rename cannot leave them behind.
 
 ### From source (development)
 
@@ -307,7 +306,7 @@ pnpm exec dsh-connect-qoder doctor --json        # machine-readable output
 `status` really exchanges a jobToken and fetches the model catalog (then reads usage once, read-only), so it needs that region's environment or vault PAT; `doctor` is fully offline.
 
 > **Two things measured on a real machine**:
-> 1. **Do not use a bare path like `node node_modules/dsh-connect-qoder/lib/bin.js`** — the package name is scoped, so the symlink lives at `node_modules/@dmh2002/dsh-connect-qoder`; the old path just gives `MODULE_NOT_FOUND` (a missing **entry file**, not a missing peer).
+> 1. **Do not use a bare path like `node node_modules/dsh-connect-qoder/lib/bin.js`** — the package name is scoped, so the symlink lives at `node_modules/@tutumumu777/dsh-connect-qoder`; the old path just gives `MODULE_NOT_FOUND` (a missing **entry file**, not a missing peer).
 > 2. The CLI depends on the host-provided peers (`@deepseek-ai/dsh-atomic-write` / `dsh-home-paths`). Locally, pnpm installs them into the profile's dependency tree, and both `pnpm exec` and an npm-installed tarball work. But that **depends on your pnpm version and `auto-install-peers` setting** — if you see `Cannot find package '@deepseek-ai/dsh-atomic-write'`, that layer did not get installed. Provider registration, the settings page and chat are **unaffected** (they run inside the host, which resolves those names). The sibling workbuddy's issue #47 is the same shape; its fix (host-first, fall back to a built-in copy on demand) applies here too and has not been ported yet.
 
 ## Platform support
@@ -379,7 +378,7 @@ Per-round, per-package audits are archived under `docs/`:
 
 ## Market listing and presentation
 
-The plugin declares a `dsh.bundle` manifest (`dsh.bundle.patch: ./cordis.patch.yml`), so `dsh plugin add` works. Community markets sync entries from the [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) registry; the submission draft lives in [`awesome-dsh-plugin-submission/dingminhua__dsh-connect-qoder.yml`](awesome-dsh-plugin-submission/dingminhua__dsh-connect-qoder.yml), and the submission rules are in that repository's [contributing.md](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/blob/main/contributing.md).
+The plugin declares a `dsh.bundle` manifest (`dsh.bundle.patch: ./cordis.patch.yml`), so `dsh plugin add` works. Community markets sync entries from the [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) registry; the submission draft lives in [`awesome-dsh-plugin-submission/tutumumu777__dsh-connect-qoder.yml`](awesome-dsh-plugin-submission/tutumumu777__dsh-connect-qoder.yml), and the submission rules are in that repository's [contributing.md](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/blob/main/contributing.md).
 
 Market screenshots and GitHub badges are two different mechanisms: **market screenshots** are declared by [`screenshots.json`](screenshots.json) in this repository's root; **badges** come from the Shields links at the top of this README; **market icons** follow each storefront's own display rules — neither an npm field nor a README badge.
 

@@ -14,7 +14,7 @@ MIT License
 - 本仓库相对 bokutake 的改动包括：剥掉 system 里的 DSH 身份开场白（绕开 Qoder 的
   10605 内容拒绝）、`105` / `TOKEN_EXPIRE` 会话过期自愈、上下文档位 200K / 400K / 1M 默认 1M，
   以及 Linux UMID 路径、客户端版本刷新、官方节点发现接口与 exchange 令牌修复；
-  其余为 fork 元数据（包名 `@dmh2002/dsh-connect-qoder`、`docs/FORK-SETUP.md`、README 的独立维护说明）。
+  其余为 fork 元数据（包名 `@tutumumu777/dsh-connect-qoder`、`docs/FORK-SETUP.md`、README 的独立维护说明）。
 - 下面「一、上游」与「二、授权」两节是 bokutake 分叉时的原文，本仓库继承其修改并一并适用。
 
 ## 一、上游

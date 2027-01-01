@@ -93,14 +93,13 @@ DSH PiAiAdapter（每个 provider 一套）
 ### 从发布包安装（推荐）
 
 ```bash
-dsh plugin --profile desktop add @dmh2002/dsh-connect-qoder   # Desktop
-dsh plugin --profile web add @dmh2002/dsh-connect-qoder       # Web
+dsh plugin --profile desktop add @tutumumu777/dsh-connect-qoder   # Desktop
+dsh plugin --profile web add @tutumumu777/dsh-connect-qoder       # Web
 ```
 
-> **从其他 fork 或上游换装**：包名仍是 `@dmh2002/dsh-connect-qoder`。
-> 若你之前装的是 `@bokutake/dsh-connect-qoder` 或其他作用域，先 `dsh plugin remove` 旧包名
-> 再装这个 —— 不同包名可以并存，但同时启用会让同一个 provider 注册两次。**配置不会丢**：
-> 插件在 DSH 内的标识不带作用域（见下面那条说明），账号池与模型勾选照旧生效。
+> **从其他 fork 或上游换装**：包名改为 `@tutumumu777/dsh-connect-qoder`（原 `@dmh2002/dsh-connect-qoder`）。
+> 先 `dsh plugin remove` 旧包名再装这个 —— 不同包名可以并存，但同时启用会让同一个 provider 注册两次。
+> **配置不会丢**：插件在 DSH 内的标识不带作用域（见下面那条说明），账号池与模型勾选照旧生效。
 
 装完**重启该 profile 的 DSH 进程**（bundle 的 host 半边在启动时加载）。也可以在 DSH 的「插件市场 / Bundles」里搜 `dsh-connect-qoder` 一键安装。
 
@@ -112,7 +111,7 @@ dsh plugin --profile web add @dmh2002/dsh-connect-qoder       # Web
 >
 > 新入口内部以 `ELECTRON_RUN_AS_NODE` 运行 `app.asar` 里的 `dsh/lib/bin.js`，profile 仍由 `--profile` 决定。
 
-> npm 包名是 `@dmh2002/dsh-connect-qoder`（历史 fork 沿用的包名，本仓库独立维护）。插件在 DSH 内的**配置标识不带作用域**——设置命名空间、`/plugins/dsh-connect-qoder/…` 路由与命令行程序名都仍是 `dsh-connect-qoder`，所以从上游换装或从 0.2.0 之前升级的用户，配置照旧生效，不用重填 PAT。设置页的寻址也不再依赖包名：它是 `settings.section`，键是**不带作用域**的 entry id。但**浏览器 bundle 的模块 id、模型选择器标签与「设置」按钮退回插件市场时用的包名**仍按带作用域的包名建，这几处由构建期从 `package.json` 注入，改包名不会漏下它们。
+> npm 包名是 `@tutumumu777/dsh-connect-qoder`（本仓库自己的作用域；入口 id 仍为不带作用域的 `dsh-connect-qoder`）。插件在 DSH 内的**配置标识不带作用域**——设置命名空间、`/plugins/dsh-connect-qoder/…` 路由与命令行程序名都仍是 `dsh-connect-qoder`，所以从上游换装或从 0.2.0 之前升级的用户，配置照旧生效，不用重填 PAT。设置页的寻址也不再依赖包名：它是 `settings.section`，键是**不带作用域**的 entry id。但**浏览器 bundle 的模块 id、模型选择器标签与「设置」按钮退回插件市场时用的包名**仍按带作用域的包名建，这几处由构建期从 `package.json` 注入，改包名不会漏下它们。
 
 ### 从源码构建（开发）
 
@@ -308,7 +307,7 @@ pnpm exec dsh-connect-qoder doctor --json        # 机器可读输出
 `status` 会真实交换一次 jobToken 并拉取模型目录（随后只读查询一次用量），因此需要对应区域的环境变量或 vault PAT；`doctor` 完全离线。
 
 > **两条实测过的注意事项**：
-> 1. **别用 `node node_modules/dsh-connect-qoder/lib/bin.js` 这种裸路径**——包名带作用域，软链在 `node_modules/@dmh2002/dsh-connect-qoder`，写旧路径只会得到 `MODULE_NOT_FOUND`（缺的是**入口文件**，不是 peer）。
+> 1. **别用 `node node_modules/dsh-connect-qoder/lib/bin.js` 这种裸路径**——包名带作用域，软链在 `node_modules/@tutumumu777/dsh-connect-qoder`，写旧路径只会得到 `MODULE_NOT_FOUND`（缺的是**入口文件**，不是 peer）。
 > 2. CLI 依赖宿主提供的 peer 包（`@deepseek-ai/dsh-atomic-write` / `dsh-home-paths`）。本机实测：pnpm 会随包把它们装进 profile 的依赖树，`pnpm exec` 与 npm 装的 tarball 都能跑通。但这**取决于 pnpm 版本与 `auto-install-peers` 配置**——如果在你机器上报 `Cannot find package '@deepseek-ai/dsh-atomic-write'`，那是这一层没装上；设置页与 provider **不受影响**（它们在宿主进程内，宿主自己解析这些名字）。同族 workbuddy 的 issue #47 是同一个形状，其修复方案（宿主优先、按需回落自带实现）适用于本项目，尚未移植。
 
 ## 平台支持
@@ -377,7 +376,7 @@ pnpm exec dsh-connect-qoder doctor --json        # 机器可读输出
 
 ## 市场收录与展示
 
-本插件声明了 `dsh.bundle` manifest（`dsh.bundle.patch: ./cordis.patch.yml`），因此可以用 `dsh plugin add` 安装。社区市场从 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 注册表同步；仓库内的提交草稿在 [`awesome-dsh-plugin-submission/dingminhua__dsh-connect-qoder.yml`](awesome-dsh-plugin-submission/dingminhua__dsh-connect-qoder.yml)。提交规范见该仓库的 [contributing.md](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/blob/main/contributing.md)。
+本插件声明了 `dsh.bundle` manifest（`dsh.bundle.patch: ./cordis.patch.yml`），因此可以用 `dsh plugin add` 安装。社区市场从 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 注册表同步；仓库内的提交草稿在 [`awesome-dsh-plugin-submission/tutumumu777__dsh-connect-qoder.yml`](awesome-dsh-plugin-submission/tutumumu777__dsh-connect-qoder.yml)。提交规范见该仓库的 [contributing.md](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/blob/main/contributing.md)。
 
 市场截图与 GitHub 徽章是两套机制：**市场截图**由仓库根目录的 [`screenshots.json`](screenshots.json) 声明；**徽章**由本 README 顶部的 Shields 链接生成；**市场图标**由具体市场的规则决定，既不是 npm 字段也不是 README 徽章。
 
